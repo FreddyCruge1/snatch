@@ -700,14 +700,15 @@ async function startDownload() {
 
     const banner = document.getElementById('successBanner')
     const displayName = result.displayName || ''
+    const resolvedTitle = currentVideoTitle || (displayName ? displayName.replace(/\.[^.]+$/, '') : '')
     document.getElementById('successPath').textContent = displayName
       ? `${displayName}` : (result.subfolder ? `Сохранено в: ${result.subfolder}` : result.downloadPath)
     document.getElementById('openFolderBtn').onclick = () => window.api.openFolder(result.downloadPath)
-    document.getElementById('playFileBtn').onclick = () => playFile(result.file, currentVideoTitle)
+    document.getElementById('playFileBtn').onclick = () => playFile(result.file, resolvedTitle)
     banner.classList.add('visible')
     document.getElementById('shareRow').style.display = 'flex'
 
-    addHistory({ url, title: currentVideoTitle, file: result.file, thumb: document.getElementById('videoThumb').querySelector('img')?.src || '', status: 'done', time: new Date().toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'}) })
+    addHistory({ url, title: resolvedTitle, file: result.file, thumb: document.getElementById('videoThumb').querySelector('img')?.src || '', status: 'done', time: new Date().toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'}) })
     toast('Видео скачано!', 'ok')
   } catch(e) {
     setProgress(0, 'Ошибка', e.message)
@@ -759,14 +760,16 @@ async function playFile(filePath, title) {
   titleEl.textContent = title || 'Видео'
 
   try {
-    // Load file as base64 to avoid path encoding issues with cyrillic
-    const { base64, mime } = await window.api.getFileBase64(filePath)
-    const blob = new Blob([Uint8Array.from(atob(base64), c => c.charCodeAt(0))], { type: mime })
-    const url = URL.createObjectURL(blob)
-    if (video._blobUrl) URL.revokeObjectURL(video._blobUrl)
-    video._blobUrl = url
-    video.src = url
-    plyrInstance.play()
+    if (video._blobUrl) {
+      URL.revokeObjectURL(video._blobUrl)
+      video._blobUrl = null
+    }
+    video.src = 'localfile://media?path=' + encodeURIComponent(filePath)
+    video.load()
+    const playPromise = plyrInstance.play()
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {})
+    }
   } catch(e) {
     toast('Не удалось открыть файл: ' + e.message, 'err')
   }

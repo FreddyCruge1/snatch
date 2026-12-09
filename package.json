@@ -1,6 +1,6 @@
 {
   "name": "snatch",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Download videos from YouTube, Twitter, Instagram and 1000+ sites",
   "main": "main.js",
   "scripts": {
@@ -11,7 +11,7 @@
     "appId": "com.snatch.app",
     "productName": "Snatch",
     "directories": { "output": "dist" },
-    "win": { "target": "nsis" },
+    "win": { "target": "nsis", "signAndEditExecutable": false },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,

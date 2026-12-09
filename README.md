@@ -5,7 +5,7 @@
 ![Platform](https://img.shields.io/badge/platform-Windows-blue?style=flat-square)
 ![Electron](https://img.shields.io/badge/Electron-28-47848F?style=flat-square&logo=electron)
 ![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)
-![Version](https://img.shields.io/badge/version-2.0.0-purple?style=flat-square)
+![Version](https://img.shields.io/badge/version-2.0.1-purple?style=flat-square)
 
 ---
 
