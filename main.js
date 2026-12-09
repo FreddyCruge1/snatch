@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, Notification, protocol } = require('electron')
+const { app, BrowserWindow, ipcMain, shell, Notification, protocol, dialog, Tray, Menu, nativeImage, net } = require('electron')
 const { spawn } = require('child_process')
 const { Readable } = require('stream')
 const path = require('path')
@@ -17,21 +17,37 @@ protocol.registerSchemesAsPrivileged([
   }
 ])
 
-// ── Bin paths ──
+// ── Single Instance Lock ──
+const gotSingleInstanceLock = app.requestSingleInstanceLock()
+if (!gotSingleInstanceLock) {
+  app.quit()
+}
+
+// ── Paths ──
 function getBin(name) {
   return app.isPackaged
     ? path.join(process.resourcesPath, 'bin', name)
     : path.join(__dirname, 'bin', name)
 }
 
-const YTDLP   = getBin('yt-dlp.exe')
-const FFMPEG  = getBin('ffmpeg.exe')
-const FFPROBE = getBin('ffprobe.exe')
+const YTDLP     = getBin('yt-dlp.exe')
+const FFMPEG    = getBin('ffmpeg.exe')
+const FFPROBE   = getBin('ffprobe.exe')
+const ICON_PATH = path.join(__dirname, 'assets', 'icon.png')
 
-// ── Settings ──
 const SETTINGS_PATH = path.join(os.homedir(), '.snatch-settings.json')
 const HISTORY_PATH  = path.join(os.homedir(), '.snatch-history.json')
+const GITHUB_REPO   = 'FreddyCruge1/snatch'
 
+let mainWin = null
+let tray = null
+let isQuitting = false
+let trayNoticeShown = false
+
+// Active download processes: downloadId -> { proc, cancelled, cleanup }
+const activeDownloads = new Map()
+
+// ── Settings & History ──
 function defaultSettings() {
   return {
     downloadPath: path.join(os.homedir(), 'Downloads'),
@@ -39,15 +55,22 @@ function defaultSettings() {
     autoSort: true,
     autoPaste: true,
     threads: 4,
+    maxConcurrent: 2,
     autoRetry: true,
-    retryCount: 3
+    retryCount: 3,
+    useCookies: false,
+    cookiesBrowser: 'chrome',
+    cookiesFile: '',
+    proxy: '',
+    minimizeToTray: true
   }
 }
 
 function loadSettings() {
   try {
-    if (fs.existsSync(SETTINGS_PATH))
+    if (fs.existsSync(SETTINGS_PATH)) {
       return { ...defaultSettings(), ...JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf8')) }
+    }
   } catch (e) {}
   return defaultSettings()
 }
@@ -58,8 +81,9 @@ function saveSettings(s) {
 
 function loadHistory() {
   try {
-    if (fs.existsSync(HISTORY_PATH))
+    if (fs.existsSync(HISTORY_PATH)) {
       return JSON.parse(fs.readFileSync(HISTORY_PATH, 'utf8'))
+    }
   } catch (e) {}
   return []
 }
@@ -68,23 +92,34 @@ function saveHistory(h) {
   fs.writeFileSync(HISTORY_PATH, JSON.stringify(h, null, 2))
 }
 
+function sanitizeFolderName(name) {
+  return String(name || '')
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
+    .replace(/\.+$/g, '')
+    .trim()
+    .slice(0, 80)
+}
+
 function getSubfolder(url, isAudio) {
   try {
     const host = new URL(url).hostname.replace('www.', '')
     const siteMap = {
-      'youtube.com': 'YouTube', 'youtu.be': 'YouTube',
+      'youtube.com': 'YouTube', 'youtu.be': 'YouTube', 'music.youtube.com': 'YouTube',
       'twitter.com': 'Twitter', 'x.com': 'Twitter',
       'instagram.com': 'Instagram',
       'tiktok.com': 'TikTok',
       'twitch.tv': 'Twitch',
       'reddit.com': 'Reddit',
-      'vk.com': 'VK',
+      'vk.com': 'VK', 'vkvideo.ru': 'VK',
       'bilibili.com': 'Bilibili',
       'facebook.com': 'Facebook',
+      'soundcloud.com': 'SoundCloud'
     }
     const site = siteMap[host] || host
     return isAudio ? path.join('Music', site) : path.join('Videos', site)
-  } catch { return isAudio ? 'Music' : 'Videos' }
+  } catch {
+    return isAudio ? 'Music' : 'Videos'
+  }
 }
 
 function checkDuplicate(title, folder) {
@@ -98,7 +133,114 @@ function checkDuplicate(title, folder) {
       const base = path.parse(f).name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
       return base.includes(prefix)
     })
-  } catch { return false }
+  } catch {
+    return false
+  }
+}
+
+function compareVersions(a, b) {
+  const pa = String(a || '0').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0)
+  const pb = String(b || '0').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0)
+  const len = Math.max(pa.length, pb.length)
+  for (let i = 0; i < len; i++) {
+    const na = pa[i] || 0
+    const nb = pb[i] || 0
+    if (na > nb) return 1
+    if (na < nb) return -1
+  }
+  return 0
+}
+
+function appendCommonArgs(args, { useCookies, cookiesBrowser, cookiesFile, proxy } = {}) {
+  const cookiesFilePath = cookiesFile ? cookiesFile.replace(/\\/g, '/') : ''
+  if (cookiesFilePath && fs.existsSync(cookiesFilePath)) {
+    args.push('--cookies', cookiesFilePath)
+  } else if (useCookies && cookiesBrowser) {
+    args.push('--cookies-from-browser', cookiesBrowser)
+  }
+  if (proxy && String(proxy).trim()) {
+    args.push('--proxy', String(proxy).trim())
+  }
+}
+
+function killProcessTree(proc) {
+  if (!proc || proc.killed) return
+  try {
+    if (process.platform === 'win32' && proc.pid) {
+      spawn('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { windowsHide: true })
+    }
+  } catch {}
+  try {
+    proc.kill('SIGTERM')
+  } catch {}
+}
+
+function killAllDownloads() {
+  for (const [, entry] of activeDownloads) {
+    entry.cancelled = true
+    killProcessTree(entry.proc)
+    try { entry.cleanup && entry.cleanup() } catch {}
+  }
+  activeDownloads.clear()
+  updateTrayTooltip()
+}
+
+function updateTrayTooltip() {
+  if (!tray) return
+  const count = activeDownloads.size
+  tray.setToolTip(count > 0 ? `Snatch — активных загрузок: ${count}` : 'Snatch')
+}
+
+function showMainWindow() {
+  if (!mainWin) return
+  if (mainWin.isMinimized()) mainWin.restore()
+  mainWin.show()
+  mainWin.focus()
+}
+
+function hideToTray() {
+  if (!mainWin) return
+  mainWin.hide()
+  if (!trayNoticeShown && Notification.isSupported()) {
+    trayNoticeShown = true
+    new Notification({
+      title: 'Snatch',
+      body: 'Приложение свёрнуто в трей. Загрузки продолжаются в фоне.'
+    }).show()
+  }
+}
+
+function createTray() {
+  try {
+    let icon = nativeImage.createFromPath(ICON_PATH)
+    if (icon.isEmpty()) return
+    icon = icon.resize({ width: 16, height: 16 })
+    tray = new Tray(icon)
+    tray.setToolTip('Snatch')
+    const menu = Menu.buildFromTemplate([
+      { label: 'Открыть Snatch', click: () => showMainWindow() },
+      { type: 'separator' },
+      {
+        label: 'Выход',
+        click: () => {
+          isQuitting = true
+          killAllDownloads()
+          app.quit()
+        }
+      }
+    ])
+    tray.setContextMenu(menu)
+    tray.on('click', () => {
+      if (mainWin && mainWin.isVisible()) {
+        mainWin.focus()
+      } else {
+        showMainWindow()
+      }
+    })
+    tray.on('double-click', () => showMainWindow())
+  } catch (e) {
+    console.error('[Snatch] Tray init error:', e)
+  }
 }
 
 const MIME_MAP = {
@@ -116,21 +258,45 @@ const MIME_MAP = {
 }
 
 function createWindow() {
-  const win = new BrowserWindow({
-    width: 900, height: 700,
-    minWidth: 720, minHeight: 560,
+  mainWin = new BrowserWindow({
+    width: 960,
+    height: 760,
+    minWidth: 760,
+    minHeight: 580,
     frame: false,
     backgroundColor: '#0a0a0f',
+    icon: ICON_PATH,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
       preload: path.join(__dirname, 'preload.js')
     }
   })
-  win.loadFile('index.html')
+
+  mainWin.loadFile('index.html')
+
+  mainWin.on('close', (e) => {
+    if (!isQuitting && loadSettings().minimizeToTray && tray) {
+      e.preventDefault()
+      hideToTray()
+    }
+  })
+
+  mainWin.on('closed', () => {
+    mainWin = null
+  })
 }
 
-// ── Register localfile:// protocol for video player (supports Unicode paths & Range seeking) ──
+app.on('second-instance', () => {
+  showMainWindow()
+})
+
+app.on('before-quit', () => {
+  isQuitting = true
+  killAllDownloads()
+})
+
+// ── Register localfile:// protocol for video/audio player (Unicode paths & Range seeking) ──
 app.whenReady().then(() => {
   protocol.handle('localfile', async (request) => {
     try {
@@ -190,74 +356,195 @@ app.whenReady().then(() => {
       return new Response('Error: ' + e.message, { status: 500 })
     }
   })
+
+  createTray()
   createWindow()
 })
 
-app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin' && isQuitting) {
+    app.quit()
+  }
+})
 
+// ── Basic IPC ──
 ipcMain.handle('get-settings', () => loadSettings())
 ipcMain.handle('save-settings', (_, s) => { saveSettings(s); return true })
 ipcMain.handle('get-history',   () => loadHistory())
 ipcMain.handle('save-history',  (_, h) => { saveHistory(h); return true })
-ipcMain.handle('open-folder',   (_, p) => shell.openPath(p))
-ipcMain.handle('open-file',     (_, p) => shell.openPath(p))
+ipcMain.handle('get-app-version', () => app.getVersion())
 
-// Return file as base64 for player (avoids encoding issues with cyrillic paths)
+ipcMain.handle('open-folder', (_, p) => shell.openPath(p))
+ipcMain.handle('open-file',   (_, p) => shell.openPath(p))
+ipcMain.handle('open-external', (_, url) => shell.openExternal(url))
+ipcMain.handle('show-in-folder', (_, filePath) => {
+  if (filePath && fs.existsSync(filePath)) {
+    shell.showItemInFolder(filePath)
+    return true
+  }
+  return false
+})
+
+ipcMain.handle('pick-folder', async (_, defaultPath) => {
+  const res = await dialog.showOpenDialog(mainWin, {
+    title: 'Выберите папку для загрузки',
+    defaultPath: defaultPath && fs.existsSync(defaultPath) ? defaultPath : undefined,
+    properties: ['openDirectory', 'createDirectory']
+  })
+  return res.canceled || !res.filePaths.length ? null : res.filePaths[0]
+})
+
+ipcMain.handle('pick-file', async (_, options = {}) => {
+  const res = await dialog.showOpenDialog(mainWin, {
+    title: options.title || 'Выберите файл',
+    defaultPath: options.defaultPath && fs.existsSync(options.defaultPath) ? options.defaultPath : undefined,
+    filters: options.filters || [{ name: 'Текстовые файлы', extensions: ['txt'] }, { name: 'Все файлы', extensions: ['*'] }],
+    properties: ['openFile']
+  })
+  return res.canceled || !res.filePaths.length ? null : res.filePaths[0]
+})
+
+// Kept for backward compatibility
 ipcMain.handle('get-file-base64', (_, filePath) => {
   try {
-    const fs2 = require('fs')
-    const data = fs2.readFileSync(filePath)
-    const ext = filePath.split('.').pop().toLowerCase()
-    const mimeMap = { mp4: 'video/mp4', mkv: 'video/x-matroska', webm: 'video/webm', mp3: 'audio/mpeg', m4a: 'audio/mp4', avi: 'video/x-msvideo', mov: 'video/quicktime' }
-    const mime = mimeMap[ext] || 'video/mp4'
+    const data = fs.readFileSync(filePath)
+    const ext = path.extname(filePath).toLowerCase()
+    const mime = MIME_MAP[ext] || 'video/mp4'
     return { base64: data.toString('base64'), mime }
-  } catch(e) {
+  } catch (e) {
     throw new Error('Cannot read file: ' + e.message)
   }
 })
-ipcMain.on('minimize', e => BrowserWindow.fromWebContents(e.sender).minimize())
+
+ipcMain.on('minimize', e => BrowserWindow.fromWebContents(e.sender)?.minimize())
 ipcMain.on('maximize', e => {
   const w = BrowserWindow.fromWebContents(e.sender)
+  if (!w) return
   w.isMaximized() ? w.unmaximize() : w.maximize()
 })
-ipcMain.on('close', e => BrowserWindow.fromWebContents(e.sender).close())
-
-ipcMain.handle('get-info', (_, { url, useCookies, cookiesBrowser, cookiesFile }) => new Promise((resolve, reject) => {
-  const infoArgs = ['--dump-json', '--no-playlist']
-  const cookiesFilePath2 = cookiesFile ? cookiesFile.replace(/\\/g, '/') : ''
-  if (cookiesFilePath2 && fs.existsSync(cookiesFilePath2)) {
-    infoArgs.push('--cookies', cookiesFilePath2)
-  } else if (useCookies && cookiesBrowser) {
-    infoArgs.push('--cookies-from-browser', cookiesBrowser)
+ipcMain.on('hide-to-tray', () => hideToTray())
+ipcMain.on('close', e => {
+  const w = BrowserWindow.fromWebContents(e.sender)
+  if (!w) return
+  if (loadSettings().minimizeToTray && tray) {
+    hideToTray()
+  } else {
+    isQuitting = true
+    killAllDownloads()
+    w.close()
   }
+})
+
+// ── App Update Check via GitHub Releases API ──
+ipcMain.handle('check-app-update', async () => {
+  const currentVersion = app.getVersion()
+  try {
+    const response = await net.fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, {
+      headers: {
+        'User-Agent': `Snatch/${currentVersion}`,
+        'Accept': 'application/vnd.github+json'
+      }
+    })
+    if (response.status === 404) {
+      return { currentVersion, latestVersion: currentVersion, hasUpdate: false, noReleases: true }
+    }
+    if (!response.ok) {
+      return { currentVersion, hasUpdate: false, error: `GitHub API: ${response.status}` }
+    }
+    const data = await response.json()
+    const latestVersion = String(data.tag_name || data.name || '').replace(/^v/i, '').trim()
+    const hasUpdate = latestVersion ? compareVersions(latestVersion, currentVersion) > 0 : false
+    const exeAsset = Array.isArray(data.assets)
+      ? data.assets.find(a => /\.exe$/i.test(a.name || ''))
+      : null
+    return {
+      currentVersion,
+      latestVersion: latestVersion || currentVersion,
+      hasUpdate,
+      releaseUrl: data.html_url || `https://github.com/${GITHUB_REPO}/releases/latest`,
+      downloadUrl: exeAsset?.browser_download_url || data.html_url || `https://github.com/${GITHUB_REPO}/releases/latest`,
+      releaseName: data.name || data.tag_name || '',
+      releaseNotes: String(data.body || '').slice(0, 600),
+      publishedAt: data.published_at || ''
+    }
+  } catch (e) {
+    return { currentVersion, hasUpdate: false, error: e.message }
+  }
+})
+
+// ── Video Info ──
+ipcMain.handle('get-info', (_, { url, useCookies, cookiesBrowser, cookiesFile, proxy }) => new Promise((resolve, reject) => {
+  const infoArgs = ['--dump-json', '--no-playlist']
+  appendCommonArgs(infoArgs, { useCookies, cookiesBrowser, cookiesFile, proxy })
   infoArgs.push(url)
-  const proc = spawn(YTDLP, infoArgs)
+
+  const proc = spawn(YTDLP, infoArgs, {
+    windowsHide: true,
+    env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' }
+  })
   let out = '', err = ''
-  proc.stdout.on('data', d => out += d)
-  proc.stderr.on('data', d => err += d)
+  proc.stdout.on('data', d => out += d.toString('utf8'))
+  proc.stderr.on('data', d => err += d.toString('utf8'))
   proc.on('close', code => {
     if (code === 0 && out) {
       try {
         const i = JSON.parse(out)
         resolve({ title: i.title, duration: i.duration, thumbnail: i.thumbnail, uploader: i.uploader })
-      } catch { reject(new Error('Ошибка парсинга')) }
-    } else reject(new Error(err || 'Видео не найдено'))
+      } catch {
+        reject(new Error('Ошибка парсинга'))
+      }
+    } else {
+      reject(new Error(err.trim() || 'Видео не найдено'))
+    }
   })
   proc.on('error', e => reject(new Error('Не удалось запустить yt-dlp: ' + e.message)))
 }))
 
-ipcMain.handle('get-playlist', (_, { url }) => new Promise((resolve, reject) => {
-  const proc = spawn(YTDLP, ['--flat-playlist', '--dump-json', url])
+// ── Playlist Info (returns full selectable item list + playlist title) ──
+ipcMain.handle('get-playlist', (_, { url, useCookies, cookiesBrowser, cookiesFile, proxy }) => new Promise((resolve, reject) => {
+  const plArgs = ['--flat-playlist', '--dump-single-json']
+  appendCommonArgs(plArgs, { useCookies, cookiesBrowser, cookiesFile, proxy })
+  plArgs.push(url)
+
+  const proc = spawn(YTDLP, plArgs, {
+    windowsHide: true,
+    env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' }
+  })
   let out = '', err = ''
-  proc.stdout.on('data', d => out += d)
-  proc.stderr.on('data', d => err += d)
+  proc.stdout.on('data', d => out += d.toString('utf8'))
+  proc.stderr.on('data', d => err += d.toString('utf8'))
   proc.on('close', code => {
     if (code === 0 && out) {
       try {
-        const items = out.trim().split('\n').map(l => JSON.parse(l))
-        resolve({ count: items.length, items: items.slice(0, 3).map(i => i.title) })
-      } catch { reject(new Error('Не удалось получить плейлист')) }
-    } else reject(new Error(err || 'Плейлист не найден'))
+        const data = JSON.parse(out)
+        const entries = Array.isArray(data.entries) ? data.entries : []
+        const items = entries
+          .filter(Boolean)
+          .map((item, idx) => {
+            let itemUrl = item.webpage_url || item.url || ''
+            if (itemUrl && !/^https?:\/\//i.test(itemUrl) && item.id) {
+              itemUrl = `https://www.youtube.com/watch?v=${item.id}`
+            }
+            return {
+              index: idx + 1,
+              id: item.id || String(idx + 1),
+              title: item.title || `Видео #${idx + 1}`,
+              url: itemUrl,
+              duration: item.duration || 0
+            }
+          })
+          .filter(it => it.url)
+        resolve({
+          title: data.title || 'Плейлист',
+          count: items.length,
+          items
+        })
+      } catch {
+        reject(new Error('Не удалось получить плейлист'))
+      }
+    } else {
+      reject(new Error(err.trim() || 'Плейлист не найден'))
+    }
   })
   proc.on('error', e => reject(new Error(e.message)))
 }))
@@ -269,13 +556,28 @@ ipcMain.handle('check-duplicate', (_, { title, downloadPath, url, isAudio, autoS
   return checkDuplicate(title, folder)
 })
 
-ipcMain.handle('update-ytdlp', event => new Promise((resolve, reject) => {
-  const proc = spawn(YTDLP, ['-U'])
-  proc.stdout.on('data', d => event.sender.send('update-progress', d.toString()))
-  proc.stderr.on('data', d => event.sender.send('update-progress', d.toString()))
+ipcMain.handle('update-ytdlp', (event, opts = {}) => new Promise((resolve, reject) => {
+  const args = ['-U']
+  const proxy = opts?.proxy ?? loadSettings().proxy
+  if (proxy && String(proxy).trim()) args.push('--proxy', String(proxy).trim())
+  const proc = spawn(YTDLP, args, {
+    windowsHide: true,
+    env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' }
+  })
+  proc.stdout.on('data', d => event.sender.send('update-progress', d.toString('utf8')))
+  proc.stderr.on('data', d => event.sender.send('update-progress', d.toString('utf8')))
   proc.on('close', code => code === 0 ? resolve(true) : reject(new Error('Обновление не удалось')))
   proc.on('error', e => reject(new Error(e.message)))
 }))
+
+// ── Cancel Download ──
+ipcMain.handle('cancel-download', (_, downloadId) => {
+  const entry = activeDownloads.get(downloadId)
+  if (!entry) return false
+  entry.cancelled = true
+  killProcessTree(entry.proc)
+  return true
+})
 
 function findDownloadedFile(outFolder, existingFiles) {
   try {
@@ -298,11 +600,67 @@ function findDownloadedFile(outFolder, existingFiles) {
   }
 }
 
-ipcMain.handle('download', (event, { url, format, downloadPath, autoSort, threads, autoRetry, retryCount, title, useCookies, cookiesBrowser, cookiesFile }) => {
+function parseProgressLine(line) {
+  const dlMatch = line.match(/\[download\]\s+(\d+(?:\.\d+)?)%(?:\s+of\s+~?(\S+))?(?:\s+at\s+(\S+))?(?:\s+ETA\s+(\S+))?/)
+  if (dlMatch) {
+    return {
+      percent: parseFloat(dlMatch[1]),
+      size: dlMatch[2] || '',
+      speed: dlMatch[3] || '',
+      eta: dlMatch[4] || '',
+      phase: 'Скачивание...',
+      status: line.trim()
+    }
+  }
+  if (/\[Merger\]/i.test(line)) return { percent: 99, phase: 'Склейка видео и аудио...', status: line.trim() }
+  if (/\[ExtractAudio\]/i.test(line)) return { percent: 99, phase: 'Конвертация аудио...', status: line.trim() }
+  if (/\[EmbedThumbnail\]|\[Metadata\]/i.test(line)) return { percent: 99, phase: 'Добавление обложки и метаданных...', status: line.trim() }
+  if (/\[EmbedSubtitle\]|\[SubtitlesConvertor\]/i.test(line)) return { percent: 99, phase: 'Обработка субтитров...', status: line.trim() }
+  return null
+}
+
+// ── Download ──
+ipcMain.handle('download', (event, opts) => {
+  const {
+    downloadId = 'dl_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+    url,
+    format = 'bestvideo+bestaudio',
+    downloadPath,
+    autoSort = true,
+    threads = 4,
+    autoRetry = true,
+    retryCount = 3,
+    title = '',
+    useCookies = false,
+    cookiesBrowser = '',
+    cookiesFile = '',
+    proxy = '',
+    // Playlist options
+    noPlaylist = true,
+    playlistFolder = '',
+    playlistIndex = 0,
+    playlistTotal = 0,
+    // Timecode trim
+    trimStart = '',
+    trimEnd = '',
+    // Audio options
+    audioFormat = 'mp3',
+    audioBitrate = '320K',
+    embedMeta = true,
+    // Subtitles options
+    subtitles = false,
+    subLang = 'ru,en',
+    subMode = 'embed'
+  } = opts
+
   return new Promise((resolve, reject) => {
     const isAudio = format === 'audio'
-    const subfolder = autoSort ? getSubfolder(url, isAudio) : ''
-    const outFolder = autoSort ? path.join(downloadPath, subfolder) : downloadPath
+    const baseSubfolder = autoSort ? getSubfolder(url, isAudio) : ''
+    const cleanPlaylistDir = playlistFolder ? sanitizeFolderName(playlistFolder) : ''
+    const subfolder = cleanPlaylistDir
+      ? (baseSubfolder ? path.join(baseSubfolder, cleanPlaylistDir) : cleanPlaylistDir)
+      : baseSubfolder
+    const outFolder = subfolder ? path.join(downloadPath, subfolder) : downloadPath
 
     if (!fs.existsSync(outFolder)) fs.mkdirSync(outFolder, { recursive: true })
 
@@ -312,7 +670,14 @@ ipcMain.handle('download', (event, { url, format, downloadPath, autoSort, thread
       try { if (fs.existsSync(printFile)) fs.unlinkSync(printFile) } catch {}
     }
 
-    const outputTemplate = path.join(outFolder, '%(title)s.%(ext)s')
+    let nameTemplate = '%(title)s.%(ext)s'
+    if (playlistIndex > 0) {
+      const padLen = Math.max(2, String(playlistTotal || playlistIndex).length)
+      const numPrefix = String(playlistIndex).padStart(padLen, '0')
+      nameTemplate = `${numPrefix} - %(title)s.%(ext)s`
+    }
+
+    const outputTemplate = path.join(outFolder, nameTemplate)
     const args = [
       '-o', outputTemplate,
       '--trim-filenames', '180',
@@ -321,43 +686,100 @@ ipcMain.handle('download', (event, { url, format, downloadPath, autoSort, thread
       '--print-to-file', 'after_move:filepath', printFile
     ]
 
-    // Cookies: file takes priority over browser
-    const cookiesFilePath = cookiesFile ? cookiesFile.replace(/\\/g, '/') : ''
-    if (cookiesFilePath && fs.existsSync(cookiesFilePath)) {
-      args.push('--cookies', cookiesFilePath)
-    } else if (useCookies && cookiesBrowser) {
-      args.push('--cookies-from-browser', cookiesBrowser)
-    }
+    if (noPlaylist) args.push('--no-playlist')
+    appendCommonArgs(args, { useCookies, cookiesBrowser, cookiesFile, proxy })
 
     if (threads > 1) args.push('--concurrent-fragments', String(threads))
     if (autoRetry) args.push('--retries', String(retryCount))
 
+    // Timecode trim
+    const tStart = String(trimStart || '').trim()
+    const tEnd = String(trimEnd || '').trim()
+    if (tStart || tEnd) {
+      const section = `*${tStart || '0:00'}-${tEnd || 'inf'}`
+      args.push('--download-sections', section, '--force-keyframes-at-cuts')
+    }
+
+    // Format & Audio / Subtitles
     if (isAudio) {
-      args.push('-x', '--audio-format', 'mp3', '--audio-quality', '0')
-    } else if (format === 'bestvideo+bestaudio') {
-      // Try bestvideo+bestaudio first, fall back to 'b' for sites like VK
-      args.push('-f', 'bestvideo+bestaudio/b', '--merge-output-format', 'mp4')
+      const allowedAudio = new Set(['mp3', 'm4a', 'flac', 'wav'])
+      const aFmt = allowedAudio.has(audioFormat) ? audioFormat : 'mp3'
+      args.push('-x', '--audio-format', aFmt)
+      if (aFmt === 'mp3' || aFmt === 'm4a') {
+        args.push('--audio-quality', audioBitrate || '320K')
+      } else {
+        args.push('--audio-quality', '0')
+      }
+      if (embedMeta) {
+        args.push('--add-metadata')
+        if (aFmt !== 'wav') {
+          args.push('--embed-thumbnail', '--convert-thumbnails', 'jpg')
+        }
+      }
     } else {
-      const res = format.replace('p', '')
-      args.push('-f', `bestvideo[height<=${res}]+bestaudio/best[height<=${res}]/b`, '--merge-output-format', 'mp4')
+      if (format === 'bestvideo+bestaudio') {
+        args.push('-f', 'bestvideo+bestaudio/b', '--merge-output-format', 'mp4')
+      } else {
+        const res = format.replace('p', '')
+        args.push('-f', `bestvideo[height<=${res}]+bestaudio/best[height<=${res}]/b`, '--merge-output-format', 'mp4')
+      }
+      if (subtitles) {
+        args.push('--write-subs', '--write-auto-subs', '--sub-langs', subLang || 'ru,en')
+        if (subMode === 'srt') {
+          args.push('--convert-subs', 'srt')
+        } else {
+          args.push('--embed-subs')
+        }
+      }
     }
 
     args.push('--newline', '--progress', url)
-    console.log('[Snatch] yt-dlp args:', args.join(' '))
+    console.log(`[Snatch][${downloadId}] yt-dlp args:`, args.join(' '))
 
     const proc = spawn(YTDLP, args, {
+      windowsHide: true,
       env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' }
     })
 
+    const entry = { proc, cancelled: false, cleanup: cleanupPrintFile }
+    activeDownloads.set(downloadId, entry)
+    updateTrayTooltip()
+
+    let stderrTail = ''
+
+    const sendProgress = payload => {
+      if (!event.sender.isDestroyed()) {
+        event.sender.send('download-progress', { downloadId, ...payload })
+      }
+    }
+
     proc.stdout.on('data', data => {
-      const text = data.toString('utf8')
-      const match = text.match(/\[download\]\s+(\d+\.?\d*)%/)
-      if (match) event.sender.send('download-progress', { percent: parseFloat(match[1]), status: text.trim() })
+      const lines = data.toString('utf8').split(/\r?\n/).filter(Boolean)
+      for (const line of lines) {
+        const parsed = parseProgressLine(line)
+        if (parsed) sendProgress(parsed)
+      }
     })
 
-    proc.stderr.on('data', d => event.sender.send('download-progress', { percent: -1, status: d.toString('utf8').trim() }))
+    proc.stderr.on('data', d => {
+      const text = d.toString('utf8').trim()
+      if (text) {
+        stderrTail = text.split(/\r?\n/).pop() || text
+        sendProgress({ percent: -1, status: stderrTail })
+      }
+    })
 
     proc.on('close', code => {
+      const wasCancelled = entry.cancelled
+      activeDownloads.delete(downloadId)
+      updateTrayTooltip()
+
+      if (wasCancelled) {
+        cleanupPrintFile()
+        resolve({ success: false, cancelled: true, downloadId })
+        return
+      }
+
       let finalPath = ''
       try {
         if (code === 0 && fs.existsSync(printFile)) {
@@ -382,15 +804,18 @@ ipcMain.handle('download', (event, { url, format, downloadPath, autoSort, thread
         }
         const displayName = finalPath ? path.basename(finalPath) : ''
         if (Notification.isSupported()) {
-          new Notification({ title: 'Snatch', body: `✓ ${title || displayName || 'Видео'} скачано!` }).show()
+          new Notification({ title: 'Snatch', body: `✓ ${title || displayName || 'Файл'} скачано!` }).show()
         }
-        resolve({ success: true, file: finalPath, displayName, downloadPath: outFolder, subfolder })
+        resolve({ success: true, downloadId, file: finalPath, displayName, downloadPath: outFolder, subfolder })
       } else {
-        reject(new Error(`yt-dlp завершился с кодом ${code}`))
+        const errHint = stderrTail ? ` (${stderrTail.slice(0, 140)})` : ''
+        reject(new Error(`yt-dlp завершился с кодом ${code}${errHint}`))
       }
     })
 
     proc.on('error', e => {
+      activeDownloads.delete(downloadId)
+      updateTrayTooltip()
       cleanupPrintFile()
       reject(new Error('Не удалось запустить yt-dlp: ' + e.message))
     })

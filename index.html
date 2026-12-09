@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' localfile: https://fonts.googleapis.com https://fonts.gstatic.com https://img.youtube.com https://cdn.plyr.io; media-src 'self' localfile: blob:; script-src 'self' 'unsafe-inline' https://cdn.plyr.io; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.plyr.io;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' localfile: https://fonts.googleapis.com https://fonts.gstatic.com https://cdn.plyr.io; img-src 'self' data: https:; media-src 'self' localfile: blob:; script-src 'self' 'unsafe-inline' https://cdn.plyr.io; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.plyr.io;">
 <title>Snatch</title>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600&family=Syne:wght@700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.plyr.io/3.7.8/plyr.css">
@@ -15,7 +15,7 @@
   --border:rgba(255,255,255,0.06); --border2:rgba(255,255,255,0.11);
   --accent:#6c4ef2; --accent2:#9b7ef8; --accent3:#c4b5fd;
   --green:#22d3a0; --red:#f25c5c; --yellow:#f2b84b;
-  --text:#dde3f0; --text2:#8896b0; --text3:#3f4c6b;
+  --text:#dde3f0; --text2:#8896b0; --text3:#4d5c7c;
   --glow:rgba(108,78,242,0.18); --shadow:rgba(0,0,0,0.4);
 }
 :root[data-theme="light"]{
@@ -23,7 +23,7 @@
   --border:rgba(0,0,0,0.07); --border2:rgba(0,0,0,0.12);
   --accent:#5b3ee8; --accent2:#7c5cf6; --accent3:#6c4ef2;
   --green:#0ea87a; --red:#e03e3e; --yellow:#d97706;
-  --text:#1a1d2e; --text2:#4a5068; --text3:#9098b0;
+  --text:#1a1d2e; --text2:#4a5068; --text3:#7e87a0;
   --glow:rgba(92,62,232,0.12); --shadow:rgba(0,0,0,0.08);
 }
 
@@ -32,7 +32,7 @@ body{
   background:var(--bg); color:var(--text);
   height:100vh; display:flex; flex-direction:column;
   overflow:hidden; user-select:none;
-  transition:background 0.3s, color 0.3s;
+  transition:background 0.25s, color 0.25s;
 }
 
 /* ── TITLEBAR ── */
@@ -44,14 +44,18 @@ body{
   flex-shrink:0;
 }
 .titlebar-left{display:flex;align-items:center;gap:10px;}
-.logo-icon{
-  width:28px;height:28px;
-  background:linear-gradient(135deg,var(--accent),var(--accent2));
-  border-radius:8px;display:flex;align-items:center;justify-content:center;
-  font-size:13px;box-shadow:0 0 14px var(--glow);
-}
+.logo-img{width:26px;height:26px;border-radius:7px;display:block;box-shadow:0 0 12px var(--glow);}
 .logo-text{font-family:'Syne',sans-serif;font-size:16px;font-weight:800;letter-spacing:-0.3px;}
 .logo-text span{color:var(--accent2);}
+.ver-pill{font-size:9px;color:var(--text3);background:var(--bg3);border:1px solid var(--border);padding:2px 6px;border-radius:5px;}
+.update-pill{
+  display:none; -webkit-app-region:no-drag;
+  background:rgba(34,211,160,0.14); border:1px solid rgba(34,211,160,0.35);
+  color:var(--green); border-radius:6px; padding:3px 9px; font-size:10px;
+  cursor:pointer; font-family:'JetBrains Mono',monospace; transition:all 0.15s;
+}
+.update-pill.visible{display:inline-flex;align-items:center;gap:5px;}
+.update-pill:hover{background:rgba(34,211,160,0.24);}
 .titlebar-right{-webkit-app-region:no-drag;display:flex;align-items:center;gap:8px;}
 .theme-btn{
   background:var(--bg3);border:1px solid var(--border);border-radius:6px;
@@ -60,7 +64,7 @@ body{
   -webkit-app-region:no-drag;
 }
 .theme-btn:hover{border-color:var(--accent);color:var(--accent3);}
-.win-btns{display:flex;gap:5px;}
+.win-btns{display:flex;gap:6px;align-items:center;}
 .wb{width:12px;height:12px;border-radius:50%;border:none;cursor:pointer;transition:opacity 0.15s;}
 .wb:hover{opacity:0.75;}
 .wb-close{background:#ff5f57;}.wb-min{background:#ffbd2e;}.wb-max{background:#28c840;}
@@ -74,36 +78,60 @@ body{
   padding:11px 16px;font-size:11px;color:var(--text3);cursor:pointer;
   border:none;background:none;font-family:'JetBrains Mono',monospace;
   letter-spacing:0.04em;border-bottom:2px solid transparent;transition:all 0.2s;
-  -webkit-app-region:no-drag;
+  -webkit-app-region:no-drag; display:flex; align-items:center; gap:6px;
 }
 .tab:hover{color:var(--text2);}
 .tab.active{color:var(--accent3);border-bottom-color:var(--accent);}
+.tab-badge{
+  display:none;background:var(--accent);color:#fff;font-size:9px;
+  padding:1px 6px;border-radius:10px;font-weight:600;
+}
+.tab-badge.visible{display:inline-block;}
 
 /* ── CONTENT ── */
-.content{flex:1;overflow-y:auto;padding:20px 20px 32px;-webkit-app-region:no-drag;}
-.content::-webkit-scrollbar{width:3px;}
-.content::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:2px;}
+.content{flex:1;overflow-y:auto;padding:18px 20px 32px;-webkit-app-region:no-drag;}
+.content::-webkit-scrollbar{width:5px;}
+.content::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:3px;}
 .panel{display:none;}.panel.active{display:block;}
 
 /* ── CARD ── */
 .card{background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:18px;margin-bottom:12px;transition:border-color 0.2s;}
-.card-label{font-size:9px;color:var(--text3);letter-spacing:0.12em;text-transform:uppercase;margin-bottom:14px;}
+.card-label{font-size:9px;color:var(--text3);letter-spacing:0.12em;text-transform:uppercase;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;}
 
-/* ── URL ROW ── */
-.url-row{display:flex;gap:7px;margin-bottom:12px;}
-.url-input{
-  flex:1;background:var(--bg3);border:1px solid var(--border2);border-radius:9px;
-  padding:11px 13px;font-family:'JetBrains Mono',monospace;font-size:11px;
+/* ── INPUTS & BUTTONS ── */
+.url-row{display:flex;gap:7px;margin-bottom:10px;}
+.url-input,.field-input,select,textarea{
+  background:var(--bg3);border:1px solid var(--border2);border-radius:8px;
+  padding:9px 11px;font-family:'JetBrains Mono',monospace;font-size:11px;
   color:var(--text);outline:none;transition:all 0.2s;user-select:text;
 }
-.url-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(108,78,242,0.12);}
-.url-input::placeholder{color:var(--text3);}
+.url-input{flex:1;padding:11px 13px;border-radius:9px;}
+.url-input:focus,.field-input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(108,78,242,0.12);}
+.url-input::placeholder,.field-input::placeholder,textarea::placeholder{color:var(--text3);}
+select,.field-input{width:100%;}
+select{cursor:pointer;}
 .icon-btn{
-  background:var(--bg3);border:1px solid var(--border2);border-radius:9px;
-  padding:0 13px;font-size:11px;color:var(--text2);cursor:pointer;
+  background:var(--bg3);border:1px solid var(--border2);border-radius:8px;
+  padding:0 12px;font-size:11px;color:var(--text2);cursor:pointer;
   font-family:'JetBrains Mono',monospace;white-space:nowrap;transition:all 0.15s;
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
 }
 .icon-btn:hover{border-color:var(--accent);color:var(--accent3);}
+.icon-btn.active{border-color:var(--accent);color:var(--accent3);background:rgba(108,78,242,0.12);}
+.icon-btn.danger:hover{border-color:var(--red);color:var(--red);}
+.icon-btn.sm{padding:4px 9px;font-size:10px;border-radius:6px;}
+.input-with-btn{display:flex;gap:6px;}
+.input-with-btn .field-input{flex:1;}
+
+/* ── BATCH BOX ── */
+.batch-box{
+  display:none;background:var(--bg3);border:1px solid var(--border2);
+  border-radius:10px;padding:10px;margin-bottom:12px;animation:fadeUp 0.2s ease;
+}
+.batch-box.visible{display:block;}
+.batch-box textarea{width:100%;min-height:84px;resize:vertical;margin-bottom:8px;background:var(--bg2);}
+.batch-actions{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;}
+.batch-hint{font-size:9px;color:var(--text3);}
 
 /* ── VIDEO INFO ── */
 .video-info{
@@ -114,7 +142,7 @@ body{
 .video-info.visible{display:flex;}
 @keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
 .vthumb{
-  width:80px;height:50px;border-radius:6px;overflow:hidden;
+  width:84px;height:52px;border-radius:6px;overflow:hidden;
   flex-shrink:0;background:var(--bg4);display:flex;align-items:center;
   justify-content:center;color:var(--text3);font-size:18px;
 }
@@ -126,13 +154,38 @@ body{
 .spinner{width:11px;height:11px;border:2px solid var(--border2);border-top-color:var(--accent2);border-radius:50%;animation:spin 0.7s linear infinite;}
 @keyframes spin{to{transform:rotate(360deg)}}
 
-/* ── PLAYLIST BADGE ── */
-.playlist-badge{
-  background:rgba(108,78,242,0.12);border:1px solid rgba(108,78,242,0.25);
-  border-radius:8px;padding:8px 12px;margin-bottom:12px;
-  font-size:10px;color:var(--accent3);display:none;
+/* ── SMART PLAYLIST PANEL ── */
+.playlist-panel{
+  display:none;background:var(--bg3);border:1px solid rgba(108,78,242,0.3);
+  border-radius:10px;padding:12px;margin-bottom:12px;animation:fadeUp 0.2s ease;
 }
-.playlist-badge.visible{display:block;}
+.playlist-panel.visible{display:block;}
+.pl-header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;}
+.pl-title{font-size:11px;color:var(--accent3);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:420px;}
+.pl-mode{display:flex;gap:5px;}
+.pl-mode-btn{
+  background:var(--bg2);border:1px solid var(--border2);border-radius:6px;
+  padding:4px 10px;font-size:10px;color:var(--text2);cursor:pointer;font-family:'JetBrains Mono',monospace;
+}
+.pl-mode-btn.active{background:var(--accent);border-color:var(--accent);color:#fff;}
+.pl-controls{display:none;}
+.pl-controls.visible{display:block;}
+.pl-toolbar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;font-size:10px;color:var(--text2);}
+.pl-list{
+  max-height:185px;overflow-y:auto;background:var(--bg2);border:1px solid var(--border);
+  border-radius:8px;padding:4px;margin-bottom:8px;
+}
+.pl-list::-webkit-scrollbar{width:4px;}
+.pl-list::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:2px;}
+.pl-item{
+  display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;
+  cursor:pointer;font-size:10px;transition:background 0.12s;
+}
+.pl-item:hover{background:var(--bg3);}
+.pl-item input{accent-color:var(--accent);cursor:pointer;flex-shrink:0;}
+.pl-idx{color:var(--text3);width:24px;flex-shrink:0;text-align:right;}
+.pl-name{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text);}
+.pl-dur{color:var(--text3);font-size:9px;flex-shrink:0;}
 
 /* ── DUPLICATE WARNING ── */
 .dup-warning{
@@ -142,15 +195,23 @@ body{
 }
 .dup-warning.visible{display:flex;align-items:center;gap:8px;}
 
-/* ── FORMAT ROW ── */
-.format-row{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:14px;}
-.field-label{font-size:9px;color:var(--text3);letter-spacing:0.08em;margin-bottom:5px;}
-select,.field-input{
-  width:100%;background:var(--bg3);border:1px solid var(--border2);border-radius:8px;
-  padding:9px 11px;font-family:'JetBrains Mono',monospace;font-size:11px;
-  color:var(--text);outline:none;cursor:pointer;appearance:none;transition:border-color 0.2s;user-select:text;
+/* ── OPTIONS ROWS ── */
+.format-row{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:10px;}
+.field-label{font-size:9px;color:var(--text3);letter-spacing:0.08em;margin-bottom:5px;text-transform:uppercase;}
+.extra-box{
+  background:var(--bg3);border:1px solid var(--border);border-radius:10px;
+  padding:11px 12px;margin-bottom:10px;
 }
-select:focus,.field-input:focus{border-color:var(--accent);}
+.extra-grid-3{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:9px;align-items:end;}
+.extra-inline{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+.chk-label{display:inline-flex;align-items:center;gap:7px;font-size:10px;color:var(--text2);cursor:pointer;}
+.chk-label input{accent-color:var(--accent);cursor:pointer;width:14px;height:14px;}
+.time-inputs{display:none;align-items:center;gap:7px;}
+.time-inputs.visible{display:inline-flex;}
+.time-inputs input{width:92px;padding:6px 8px;font-size:11px;text-align:center;}
+.sub-inputs{display:none;align-items:center;gap:7px;flex-wrap:wrap;}
+.sub-inputs.visible{display:inline-flex;}
+.sub-inputs select{width:auto;padding:6px 10px;font-size:10px;}
 
 /* ── DOWNLOAD BTN ── */
 .dl-btn{
@@ -166,70 +227,74 @@ select:focus,.field-input:focus{border-color:var(--accent);}
 .dl-btn:active{transform:translateY(0);}
 .dl-btn:disabled{opacity:0.45;cursor:not-allowed;transform:none;box-shadow:none;}
 
-/* ── PROGRESS ── */
-.progress-wrap{margin-top:13px;display:none;animation:fadeUp 0.2s ease;}
-.progress-wrap.visible{display:block;}
-.progress-top{display:flex;justify-content:space-between;margin-bottom:6px;}
-.progress-label{font-size:10px;color:var(--text2);}
-.progress-pct{font-size:10px;color:var(--accent2);font-weight:600;}
-.progress-bg{height:3px;background:var(--bg4);border-radius:3px;overflow:hidden;}
-.progress-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:3px;width:0%;transition:width 0.35s ease;box-shadow:0 0 8px var(--glow);}
-.progress-status{font-size:9px;color:var(--text3);margin-top:5px;min-height:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-
-/* ── SUCCESS BANNER ── */
-.success-banner{display:none;background:rgba(34,211,160,0.08);border:1px solid rgba(34,211,160,0.2);border-radius:10px;padding:11px 14px;margin-top:13px;align-items:center;gap:11px;animation:fadeUp 0.25s ease;}
-.success-banner.visible{display:flex;}
-.success-icon{font-size:18px;}
-.success-text{flex:1;}
-.success-title{font-size:12px;color:var(--green);font-weight:600;margin-bottom:2px;}
-.success-path{font-size:9px;color:var(--text3);}
-.success-actions{display:flex;gap:6px;}
-.suc-btn{background:rgba(34,211,160,0.1);border:1px solid rgba(34,211,160,0.25);border-radius:7px;padding:6px 11px;font-size:10px;color:var(--green);cursor:pointer;font-family:'JetBrains Mono',monospace;transition:all 0.15s;white-space:nowrap;}
-.suc-btn:hover{background:rgba(34,211,160,0.2);}
-
-/* ── SHARE ROW ── */
-.share-row{display:flex;gap:6px;margin-top:8px;}
-.share-btn{
-  flex:1;padding:7px;border-radius:8px;font-size:10px;cursor:pointer;
-  font-family:'JetBrains Mono',monospace;border:1px solid var(--border2);
-  background:var(--bg3);color:var(--text2);transition:all 0.15s;
+/* ── QUEUE ── */
+.queue-card{display:none;}
+.queue-card.visible{display:block;}
+.queue-summary{font-size:10px;color:var(--text2);text-transform:none;letter-spacing:0;}
+.queue-list{display:flex;flex-direction:column;gap:8px;}
+.q-item{
+  background:var(--bg3);border:1px solid var(--border2);border-radius:10px;
+  padding:11px 12px;animation:fadeUp 0.2s ease;
 }
-.share-btn:hover{border-color:var(--accent2);color:var(--accent3);}
-.share-btn.tg{border-color:rgba(41,182,246,0.3);color:#29b6f6;}
-.share-btn.tg:hover{background:rgba(41,182,246,0.08);}
-.share-btn.dc{border-color:rgba(114,137,218,0.3);color:#7289da;}
-.share-btn.dc:hover{background:rgba(114,137,218,0.08);}
+.q-item.done{border-color:rgba(34,211,160,0.28);}
+.q-item.error{border-color:rgba(242,92,92,0.3);}
+.q-item.cancelled{opacity:0.7;}
+.q-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:6px;}
+.q-main{flex:1;min-width:0;}
+.q-title{font-size:11px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:4px;}
+.q-tags{display:flex;gap:5px;flex-wrap:wrap;align-items:center;}
+.q-tag{font-size:9px;padding:2px 6px;border-radius:4px;background:var(--bg4);color:var(--text2);}
+.q-status-pill{font-size:9px;padding:2px 7px;border-radius:5px;font-weight:600;white-space:nowrap;}
+.q-status-pill.queued{background:rgba(136,150,176,0.16);color:var(--text2);}
+.q-status-pill.downloading{background:rgba(108,78,242,0.2);color:var(--accent3);}
+.q-status-pill.done{background:rgba(34,211,160,0.15);color:var(--green);}
+.q-status-pill.error{background:rgba(242,92,92,0.15);color:var(--red);}
+.q-status-pill.cancelled{background:rgba(242,184,75,0.15);color:var(--yellow);}
+.q-actions{display:flex;gap:5px;flex-shrink:0;align-items:center;}
+.progress-bg{height:4px;background:var(--bg4);border-radius:3px;overflow:hidden;margin:6px 0 5px;}
+.progress-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:3px;width:0%;transition:width 0.25s ease;}
+.q-item.done .progress-fill{background:var(--green);}
+.q-item.error .progress-fill{background:var(--red);}
+.q-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:9px;color:var(--text3);}
+.q-foot-left{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;}
+.q-foot-right{white-space:nowrap;color:var(--text2);}
 
 /* ── HISTORY ── */
-.history-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;}
+.history-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;}
 .h-card{
   background:var(--bg3);border:1px solid var(--border);border-radius:10px;
-  overflow:hidden;cursor:pointer;transition:all 0.2s;animation:fadeUp 0.25s ease;
+  overflow:hidden;transition:all 0.2s;animation:fadeUp 0.25s ease;display:flex;flex-direction:column;
 }
 .h-card:hover{border-color:var(--border2);transform:translateY(-2px);box-shadow:0 6px 20px var(--shadow);}
-.h-thumb{width:100%;height:90px;background:var(--bg4);display:flex;align-items:center;justify-content:center;color:var(--text3);font-size:24px;overflow:hidden;position:relative;}
+.h-thumb{width:100%;height:92px;background:var(--bg4);display:flex;align-items:center;justify-content:center;color:var(--text3);font-size:24px;overflow:hidden;position:relative;cursor:pointer;}
 .h-thumb img{width:100%;height:100%;object-fit:cover;}
 .h-dot-overlay{position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;}
 .h-dot-overlay.done{background:var(--green);box-shadow:0 0 5px rgba(34,211,160,0.6);}
 .h-dot-overlay.error{background:var(--red);}
-.h-info{padding:8px 9px;}
-.h-title{font-size:10px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:2px;}
+.h-info{padding:8px 9px;cursor:pointer;flex:1;}
+.h-title{font-size:10px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:3px;}
 .h-meta{font-size:9px;color:var(--text3);}
+.h-actions{display:flex;gap:4px;padding:0 8px 8px;}
+.h-act-btn{
+  flex:1;background:var(--bg2);border:1px solid var(--border);border-radius:5px;
+  padding:4px 6px;font-size:9px;color:var(--text2);cursor:pointer;font-family:'JetBrains Mono',monospace;
+}
+.h-act-btn:hover{border-color:var(--accent);color:var(--accent3);}
+.h-act-btn.del:hover{border-color:var(--red);color:var(--red);}
 .empty-state{text-align:center;padding:48px 0;color:var(--text3);font-size:11px;}
 
 /* ── PLAYER ── */
 .player-wrap{display:none;}
 .player-wrap.visible{display:block;}
-.player-title{font-family:'Syne',sans-serif;font-size:14px;font-weight:700;margin-bottom:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.player-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;}
+.player-title{font-family:'Syne',sans-serif;font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .plyr{border-radius:10px;overflow:hidden;}
-.plyr--video{border-radius:10px;}
 
 /* ── SETTINGS ── */
-.settings-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
 .setting-row{margin-bottom:13px;}
-.s-label{font-size:9px;color:var(--text2);letter-spacing:0.08em;margin-bottom:5px;}
-.s-hint{font-size:9px;color:var(--text3);margin-top:3px;}
-.toggle-row{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);}
+.s-label{font-size:9px;color:var(--text2);letter-spacing:0.08em;margin-bottom:5px;text-transform:uppercase;}
+.s-hint{font-size:9px;color:var(--text3);margin-top:4px;line-height:1.45;}
+.toggle-row{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);gap:12px;}
 .toggle-row:last-child{border-bottom:none;}
 .toggle-label{font-size:11px;color:var(--text);}
 .toggle-sub{font-size:9px;color:var(--text3);margin-top:2px;}
@@ -245,6 +310,7 @@ select:focus,.field-input:focus{border-color:var(--accent);}
 }
 input:checked+.toggle-slider{background:var(--accent);}
 input:checked+.toggle-slider::before{transform:translateX(16px);}
+.settings-cols{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;}
 .save-btn{
   width:100%;padding:11px;background:var(--bg3);border:1px solid var(--border2);
   border-radius:9px;font-family:'JetBrains Mono',monospace;font-size:11px;
@@ -253,14 +319,19 @@ input:checked+.toggle-slider::before{transform:translateX(16px);}
 .save-btn:hover{border-color:var(--accent);background:rgba(108,78,242,0.1);}
 
 /* ── UPDATE SECTION ── */
-.update-card{background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:18px;margin-bottom:12px;}
 .update-output{
   background:var(--bg);border:1px solid var(--border);border-radius:8px;
-  padding:10px;font-size:10px;color:var(--text3);margin-top:10px;
-  max-height:120px;overflow-y:auto;display:none;
-  font-family:'JetBrains Mono',monospace;line-height:1.6;
+  padding:10px;font-size:10px;color:var(--text2);margin-top:10px;
+  max-height:130px;overflow-y:auto;display:none;
+  font-family:'JetBrains Mono',monospace;line-height:1.55;white-space:pre-wrap;
 }
 .update-output.visible{display:block;}
+.app-update-box{
+  display:none;margin-top:10px;padding:11px 12px;border-radius:9px;
+  background:var(--bg3);border:1px solid var(--border2);font-size:10px;color:var(--text2);
+}
+.app-update-box.visible{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;}
+.app-update-box.has-update{border-color:rgba(34,211,160,0.4);background:rgba(34,211,160,0.07);}
 
 /* ── TOAST ── */
 .toast{
@@ -271,9 +342,9 @@ input:checked+.toggle-slider::before{transform:translateX(16px);}
   box-shadow:0 4px 20px var(--shadow);
 }
 .toast.show{transform:translateX(-50%) translateY(0);opacity:1;}
-.toast.ok{border-color:rgba(34,211,160,0.3);}
-.toast.err{border-color:rgba(242,92,92,0.3);}
-.toast.warn{border-color:rgba(242,184,75,0.3);}
+.toast.ok{border-color:rgba(34,211,160,0.35);}
+.toast.err{border-color:rgba(242,92,92,0.35);}
+.toast.warn{border-color:rgba(242,184,75,0.35);}
 </style>
 </head>
 <body>
@@ -281,22 +352,25 @@ input:checked+.toggle-slider::before{transform:translateX(16px);}
 <!-- TITLEBAR -->
 <div class="titlebar">
   <div class="titlebar-left">
-    <div class="logo-icon">▶</div>
+    <img class="logo-img" src="assets/icon.png" alt="Snatch">
     <div class="logo-text">Sna<span>tch</span></div>
+    <span class="ver-pill" id="appVersionBadge">v2.1.0</span>
+    <button class="update-pill" id="updatePill" onclick="openAppRelease()">↑ Обновление</button>
   </div>
   <div class="titlebar-right">
     <button class="theme-btn" onclick="toggleTheme()" id="themeBtn">☀ Светлая</button>
+    <button class="theme-btn" onclick="window.api.hideToTray()" title="Свернуть в системный трей">▾ Трей</button>
     <div class="win-btns">
-      <button class="wb wb-close" onclick="window.api.close()"></button>
-      <button class="wb wb-min"   onclick="window.api.minimize()"></button>
-      <button class="wb wb-max"   onclick="window.api.maximize()"></button>
+      <button class="wb wb-min"   onclick="window.api.minimize()" title="Свернуть"></button>
+      <button class="wb wb-max"   onclick="window.api.maximize()" title="Развернуть"></button>
+      <button class="wb wb-close" onclick="window.api.close()" title="Закрыть / в трей"></button>
     </div>
   </div>
 </div>
 
 <!-- TABS -->
 <div class="tabs">
-  <button class="tab active" onclick="tab('download')">⬇ Скачать</button>
+  <button class="tab active" onclick="tab('download')">⬇ Скачать <span class="tab-badge" id="queueBadge">0</span></button>
   <button class="tab"        onclick="tab('history')">◷ История</button>
   <button class="tab"        onclick="tab('player')">▶ Плеер</button>
   <button class="tab"        onclick="tab('settings')">◈ Настройки</button>
@@ -308,8 +382,8 @@ input:checked+.toggle-slider::before{transform:translateX(16px);}
   <!-- DOWNLOAD TAB -->
   <div class="panel active" id="tab-download">
     <div class="card">
-      <div class="card-label" style="display:flex;justify-content:space-between;align-items:center;">
-        <span>// ссылка на видео или плейлист</span>
+      <div class="card-label">
+        <span>// ссылка на видео, плейлист или пакет ссылок</span>
         <div style="display:flex;align-items:center;gap:8px;">
           <span style="font-size:9px;color:var(--text3);letter-spacing:0.08em;" id="cookiesToggleLabel" title="Включай для VK и других сайтов с авторизацией. Для YouTube — выключай.">COOKIES: ВЫКЛ</span>
           <label class="toggle" style="margin:0;" title="Включай для VK и других сайтов с авторизацией. Для YouTube — выключай.">
@@ -322,13 +396,50 @@ input:checked+.toggle-slider::before{transform:translateX(16px);}
       <div id="cookiesHint" style="display:none;font-size:9px;color:var(--accent3);margin-bottom:8px;padding:6px 10px;background:rgba(108,78,242,0.08);border-radius:6px;border:1px solid rgba(108,78,242,0.2);">
         🍪 Cookies включены — для YouTube рекомендуется выключить
       </div>
+
       <div class="url-row">
         <input class="url-input" id="urlInput" type="text" placeholder="https://www.youtube.com/watch?v=..." />
         <button class="icon-btn" onclick="pasteUrl()">вставить</button>
         <button class="icon-btn" onclick="fetchInfo()">инфо</button>
+        <button class="icon-btn" id="batchToggleBtn" onclick="toggleBatchBox()" title="Добавить сразу несколько ссылок в очередь">+ список</button>
       </div>
 
-      <div class="playlist-badge" id="playlistBadge"></div>
+      <!-- MULTILINE BATCH URL BOX -->
+      <div class="batch-box" id="batchBox">
+        <textarea id="batchTextarea" placeholder="Вставь несколько ссылок (по одной на строку)..."></textarea>
+        <div class="batch-actions">
+          <span class="batch-hint">Каждая ссылка добавится в очередь с выбранными ниже параметрами</span>
+          <div style="display:flex;gap:6px;">
+            <button class="icon-btn sm" onclick="pasteBatchClipboard()">из буфера</button>
+            <button class="icon-btn sm active" onclick="enqueueBatchUrls()">+ Добавить в очередь</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- SMART PLAYLIST PANEL -->
+      <div class="playlist-panel" id="playlistPanel">
+        <div class="pl-header">
+          <div class="pl-title" id="plTitle">📋 Плейлист</div>
+          <div class="pl-mode" id="plModeSwitch">
+            <button class="pl-mode-btn active" id="plModeSingle" onclick="setPlaylistMode('single')">Только это видео</button>
+            <button class="pl-mode-btn" id="plModeAll" onclick="setPlaylistMode('playlist')">Весь плейлист</button>
+          </div>
+        </div>
+        <div class="pl-controls" id="plControls">
+          <div class="pl-toolbar">
+            <span id="plCountText">Выбрано: 0</span>
+            <div style="display:flex;gap:6px;">
+              <button class="icon-btn sm" onclick="selectAllPlaylist(true)">Выбрать все</button>
+              <button class="icon-btn sm" onclick="selectAllPlaylist(false)">Снять все</button>
+            </div>
+          </div>
+          <div class="pl-list" id="plList"></div>
+          <label class="chk-label">
+            <input type="checkbox" id="plFolderToggle" checked>
+            Сохранить плейлист в отдельную подпапку с нумерацией (01 - Название)
+          </label>
+        </div>
+      </div>
 
       <div class="dup-warning" id="dupWarning">
         <span>⚠</span>
@@ -342,60 +453,115 @@ input:checked+.toggle-slider::before{transform:translateX(16px);}
         </div>
       </div>
 
+      <!-- FORMAT & FOLDER -->
       <div class="format-row">
         <div>
           <div class="field-label">ФОРМАТ / КАЧЕСТВО</div>
-          <select id="formatSelect">
+          <select id="formatSelect" onchange="onFormatChange()">
             <option value="bestvideo+bestaudio">Лучшее качество (MP4)</option>
             <option value="1080p">1080p MP4</option>
             <option value="720p">720p MP4</option>
             <option value="480p">480p MP4</option>
             <option value="360p">360p MP4</option>
-            <option value="audio">Только аудио (MP3)</option>
+            <option value="audio">Только аудио (MP3 / M4A / FLAC / WAV)</option>
           </select>
         </div>
         <div>
-          <div class="field-label">ПАПКА</div>
-          <input class="field-input" id="outputPath" type="text" readonly style="cursor:default;font-size:10px;" />
+          <div class="field-label">ПАПКА СОХРАНЕНИЯ</div>
+          <div class="input-with-btn">
+            <input class="field-input" id="outputPath" type="text" readonly style="cursor:default;font-size:10px;" />
+            <button class="icon-btn" onclick="pickDownloadFolder()" title="Выбрать папку">📁</button>
+          </div>
         </div>
       </div>
 
-      <button class="dl-btn" id="dlBtn" onclick="startDownload()">▶ &nbsp; СКАЧАТЬ</button>
-
-      <div class="progress-wrap" id="progressWrap">
-        <div class="progress-top">
-          <span class="progress-label" id="progressLabel">Подготовка...</span>
-          <span class="progress-pct" id="progressPct">0%</span>
+      <!-- AUDIO OPTIONS (shown in audio mode) -->
+      <div class="extra-box" id="audioOpts" style="display:none;">
+        <div class="extra-grid-3">
+          <div>
+            <div class="field-label">АУДИО ФОРМАТ</div>
+            <select id="audioFormatSelect" onchange="onAudioFormatChange()">
+              <option value="mp3">MP3</option>
+              <option value="m4a">M4A (AAC)</option>
+              <option value="flac">FLAC (без потерь)</option>
+              <option value="wav">WAV (без потерь)</option>
+            </select>
+          </div>
+          <div>
+            <div class="field-label">БИТРЕЙТ</div>
+            <select id="audioBitrateSelect">
+              <option value="320K">320 kbps (лучшее)</option>
+              <option value="256K">256 kbps</option>
+              <option value="192K">192 kbps</option>
+              <option value="128K">128 kbps</option>
+            </select>
+          </div>
+          <div style="padding-bottom:7px;">
+            <label class="chk-label" title="Вшивает обложку видео и теги (исполнитель, название) в аудиофайл">
+              <input type="checkbox" id="embedMetaCheck" checked>
+              <span id="embedMetaLabel">Обложка и метаданные</span>
+            </label>
+          </div>
         </div>
-        <div class="progress-bg"><div class="progress-fill" id="progressFill"></div></div>
-        <div class="progress-status" id="progressStatus"></div>
       </div>
 
-      <div class="success-banner" id="successBanner">
-        <div class="success-icon">✓</div>
-        <div class="success-text">
-          <div class="success-title">Скачано!</div>
-          <div class="success-path" id="successPath"></div>
+      <!-- TRIM & SUBTITLES OPTIONS -->
+      <div class="extra-box">
+        <div class="extra-inline" style="margin-bottom:8px;">
+          <label class="chk-label">
+            <input type="checkbox" id="trimToggle" onchange="onTrimToggle()">
+            ✂ Обрезка по таймкодам
+          </label>
+          <div class="time-inputs" id="trimInputs">
+            <span style="font-size:10px;color:var(--text3);">От</span>
+            <input class="field-input" id="trimStart" type="text" placeholder="00:00" title="Например: 01:15 или 1:02:30" />
+            <span style="font-size:10px;color:var(--text3);">До</span>
+            <input class="field-input" id="trimEnd" type="text" placeholder="02:40" title="Оставь пустым — до конца видео" />
+          </div>
         </div>
-        <div class="success-actions">
-          <button class="suc-btn" id="openFolderBtn">📁 Папка</button>
-          <button class="suc-btn" id="playFileBtn">▶ Играть</button>
+        <div class="extra-inline" id="subRow">
+          <label class="chk-label">
+            <input type="checkbox" id="subToggle" onchange="onSubToggle()">
+            💬 Субтитры
+          </label>
+          <div class="sub-inputs" id="subInputs">
+            <select id="subLangSelect">
+              <option value="ru,en">RU + EN</option>
+              <option value="ru">Русский (ru)</option>
+              <option value="en">English (en)</option>
+              <option value="all">Все доступные</option>
+            </select>
+            <select id="subModeSelect">
+              <option value="embed">Вшить в видео</option>
+              <option value="srt">Отдельный файл .srt</option>
+            </select>
+          </div>
         </div>
       </div>
 
-      <div class="share-row" id="shareRow" style="display:none;">
-        <button class="share-btn tg" onclick="shareTelegram()">✈ Telegram</button>
-        <button class="share-btn dc" onclick="shareDiscord()">⊕ Discord</button>
+      <button class="dl-btn" id="dlBtn" onclick="enqueueCurrent()">▶ &nbsp; СКАЧАТЬ / ДОБАВИТЬ В ОЧЕРЕДЬ</button>
+    </div>
+
+    <!-- DOWNLOAD QUEUE CARD -->
+    <div class="card queue-card" id="queueCard">
+      <div class="card-label">
+        <span>// очередь загрузок</span>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="queue-summary" id="queueSummary"></span>
+          <button class="icon-btn sm" onclick="clearFinishedQueue()">очистить готовые</button>
+          <button class="icon-btn sm danger" onclick="cancelAllQueue()">отменить все</button>
+        </div>
       </div>
+      <div class="queue-list" id="queueList"></div>
     </div>
   </div>
 
   <!-- HISTORY TAB -->
   <div class="panel" id="tab-history">
     <div class="card">
-      <div class="card-label" style="display:flex;justify-content:space-between;align-items:center;">
+      <div class="card-label">
         <span>// история загрузок</span>
-        <button class="icon-btn" style="font-size:9px;padding:3px 8px;" onclick="clearHistory()">очистить</button>
+        <button class="icon-btn sm" onclick="clearHistory()">очистить всё</button>
       </div>
       <div class="history-grid" id="historyGrid">
         <div class="empty-state" style="grid-column:1/-1;">Загрузок пока нет</div>
@@ -408,10 +574,13 @@ input:checked+.toggle-slider::before{transform:translateX(16px);}
     <div class="card">
       <div class="card-label">// встроенный плеер</div>
       <div id="playerEmpty" style="text-align:center;padding:40px;color:var(--text3);font-size:11px;">
-        Скачай видео и нажми ▶ Играть<br>или выбери файл из истории
+        Скачай видео или музыку и нажми ▶ Играть<br>или выбери файл из истории
       </div>
       <div class="player-wrap" id="playerWrap">
-        <div class="player-title" id="playerTitle"></div>
+        <div class="player-head">
+          <div class="player-title" id="playerTitle"></div>
+          <button class="icon-btn sm" id="playerRevealBtn" onclick="revealCurrentPlayerFile()">🔍 Показать файл</button>
+        </div>
         <video id="player" playsinline controls></video>
       </div>
     </div>
@@ -420,7 +589,23 @@ input:checked+.toggle-slider::before{transform:translateX(16px);}
   <!-- SETTINGS TAB -->
   <div class="panel" id="tab-settings">
 
-    <div class="update-card">
+    <!-- APP UPDATES CARD -->
+    <div class="card">
+      <div class="card-label">
+        <span>// версия приложения и обновления</span>
+        <span id="settingsAppVer" style="color:var(--accent3);">v2.1.0</span>
+      </div>
+      <button class="save-btn" id="checkAppUpdateBtn" onclick="checkAppUpdates(false)" style="margin-top:0;">
+        ↻ Проверить обновления Snatch на GitHub
+      </button>
+      <div class="app-update-box" id="appUpdateBox">
+        <div id="appUpdateText"></div>
+        <button class="icon-btn sm active" id="appUpdateDownloadBtn" style="display:none;" onclick="openAppRelease()">⬇ Скачать релиз</button>
+      </div>
+    </div>
+
+    <!-- YT-DLP UPDATE CARD -->
+    <div class="card">
       <div class="card-label">// обновление yt-dlp</div>
       <button class="dl-btn" id="updateBtn" onclick="updateYtdlp()" style="font-size:11px;padding:10px;">
         ↑ Обновить yt-dlp до последней версии
@@ -428,17 +613,22 @@ input:checked+.toggle-slider::before{transform:translateX(16px);}
       <div class="update-output" id="updateOutput"></div>
     </div>
 
+    <!-- DOWNLOAD PATH CARD -->
     <div class="card">
       <div class="card-label">// папка загрузки</div>
-      <div class="setting-row">
+      <div class="setting-row" style="margin-bottom:0;">
         <div class="s-label">ПУТЬ</div>
-        <input class="field-input" id="s-dlpath" type="text" style="user-select:text;" />
+        <div class="input-with-btn">
+          <input class="field-input" id="s-dlpath" type="text" />
+          <button class="icon-btn" onclick="pickDownloadFolder(true)">📁 Обзор…</button>
+        </div>
         <div class="s-hint">Базовая папка. При автосортировке создаются подпапки Videos/YouTube, Music/YouTube и т.д.</div>
       </div>
     </div>
 
+    <!-- DOWNLOAD PARAMETERS CARD -->
     <div class="card">
-      <div class="card-label">// параметры загрузки</div>
+      <div class="card-label">// параметры загрузки и сети</div>
 
       <div class="toggle-row">
         <div><div class="toggle-label">Автовставка ссылки</div><div class="toggle-sub">Вставлять URL из буфера при открытии программы</div></div>
@@ -452,9 +642,12 @@ input:checked+.toggle-slider::before{transform:translateX(16px);}
         <div><div class="toggle-label">Автоповтор при обрыве</div><div class="toggle-sub">Повторять попытку при ошибке сети</div></div>
         <label class="toggle"><input type="checkbox" id="s-autoretry"><span class="toggle-slider"></span></label>
       </div>
-
       <div class="toggle-row">
-        <div><div class="toggle-label">Использовать cookies из браузера</div><div class="toggle-sub">Для скачивания видео требующих авторизации (ВКонтакте и др.)</div></div>
+        <div><div class="toggle-label">Сворачивать в системный трей</div><div class="toggle-sub">При нажатии на крестик окно скрывается в трей, загрузки идут в фоне</div></div>
+        <label class="toggle"><input type="checkbox" id="s-tray"><span class="toggle-slider"></span></label>
+      </div>
+      <div class="toggle-row">
+        <div><div class="toggle-label">Использовать cookies из браузера</div><div class="toggle-sub">Для скачивания видео, требующих авторизации (ВКонтакте и др.)</div></div>
         <label class="toggle"><input type="checkbox" id="s-usecookies"><span class="toggle-slider"></span></label>
       </div>
 
@@ -471,20 +664,37 @@ input:checked+.toggle-slider::before{transform:translateX(16px);}
         <div class="s-hint">⚠ Браузер должен быть закрыт при скачивании</div>
       </div>
 
-      <div class="setting-row" style="margin-top:4px;">
+      <div class="setting-row" style="margin-top:10px;">
         <div class="s-label">ИЛИ — ПУТЬ К ФАЙЛУ COOKIES.TXT</div>
-        <input class="field-input" id="s-cookiesfile" type="text" placeholder="C:/Users/Acer/Downloads/cookies.txt" style="user-select:text;" />
-        <div class="s-hint">Если указан файл — браузер можно держать открытым. Экспортируй через расширение <b>«Get cookies.txt LOCALLY»</b></div>
+        <div class="input-with-btn">
+          <input class="field-input" id="s-cookiesfile" type="text" placeholder="C:/Users/User/Downloads/cookies.txt" />
+          <button class="icon-btn" onclick="pickCookiesFile()">📄 Обзор…</button>
+        </div>
+        <div class="s-hint">Если указан файл — браузер можно держать открытым. Экспорт через «Get cookies.txt LOCALLY».</div>
       </div>
 
-      <div class="setting-row" style="margin-top:14px;">
-        <div class="s-label">ПОТОКОВ ЗАГРУЗКИ (1-16)</div>
-        <input class="field-input" id="s-threads" type="number" min="1" max="16" style="user-select:text;" />
-        <div class="s-hint">Больше потоков = быстрее, но выше нагрузка на сеть</div>
-      </div>
       <div class="setting-row">
-        <div class="s-label">ПОПЫТОК ПРИ ОШИБКЕ</div>
-        <input class="field-input" id="s-retrycount" type="number" min="1" max="10" style="user-select:text;" />
+        <div class="s-label">ПРОКСИ (HTTP / SOCKS5)</div>
+        <input class="field-input" id="s-proxy" type="text" placeholder="socks5://127.0.0.1:1080 или http://user:pass@host:port" />
+        <div class="s-hint">Оставь пустым, если прокси не нужен. Применяется к загрузкам, плейлистам и обновлению yt-dlp.</div>
+      </div>
+
+      <div class="settings-cols" style="margin-top:12px;">
+        <div class="setting-row" style="margin-bottom:0;">
+          <div class="s-label">ОЧЕРЕДЬ (1–4)</div>
+          <input class="field-input" id="s-maxconcurrent" type="number" min="1" max="4" />
+          <div class="s-hint">1 = по очереди, 2–4 = параллельно</div>
+        </div>
+        <div class="setting-row" style="margin-bottom:0;">
+          <div class="s-label">ПОТОКОВ (1–16)</div>
+          <input class="field-input" id="s-threads" type="number" min="1" max="16" />
+          <div class="s-hint">Фрагментов на файл</div>
+        </div>
+        <div class="setting-row" style="margin-bottom:0;">
+          <div class="s-label">ПОПЫТОК (1–10)</div>
+          <input class="field-input" id="s-retrycount" type="number" min="1" max="10" />
+          <div class="s-hint">При обрыве сети</div>
+        </div>
       </div>
     </div>
 
@@ -496,382 +706,6 @@ input:checked+.toggle-slider::before{transform:translateX(16px);}
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.plyr.io/3.7.8/plyr.polyfilled.js"></script>
-<script>
-// ── COOKIES TOGGLE STATE ──
-let cookiesEnabled = false
-
-function onCookiesToggle(el) {
-  cookiesEnabled = el.checked
-  const label = document.getElementById('cookiesToggleLabel')
-  const hint = document.getElementById('cookiesHint')
-  label.textContent = cookiesEnabled ? 'COOKIES: ВКЛ' : 'COOKIES: ВЫКЛ'
-  label.style.color = cookiesEnabled ? 'var(--accent3)' : 'var(--text3)'
-  hint.style.display = cookiesEnabled ? 'block' : 'none'
-}
-
-// ── STATE ──
-let settings = {}
-let history = []
-let downloading = false
-let lastFile = ''
-let lastDownloadPath = ''
-let currentVideoTitle = ''
-let plyrInstance = null
-
-// ── INIT ──
-async function init() {
-  settings = await window.api.getSettings()
-  history  = await window.api.getHistory()
-  applySettings()
-  applyTheme(settings.theme || 'dark')
-
-  // Plyr init
-  plyrInstance = new Plyr('#player', {
-    controls: ['play-large','play','progress','current-time','mute','volume','fullscreen'],
-    hideControls: false
-  })
-
-  // Auto paste from clipboard
-  if (settings.autoPaste) {
-    try {
-      const text = await navigator.clipboard.readText()
-      if (isUrl(text)) {
-        document.getElementById('urlInput').value = text
-        fetchInfo()
-      }
-    } catch {}
-  }
-
-  window.api.onProgress(onProgress)
-}
-
-function applySettings() {
-  document.getElementById('s-dlpath').value     = settings.downloadPath || ''
-  document.getElementById('s-autopaste').checked = settings.autoPaste ?? true
-  document.getElementById('s-autosort').checked  = settings.autoSort ?? true
-  document.getElementById('s-autoretry').checked = settings.autoRetry ?? true
-  document.getElementById('s-threads').value     = settings.threads || 4
-  document.getElementById('s-usecookies').checked  = settings.useCookies ?? false
-  document.getElementById('s-cookiesbrowser').value= settings.cookiesBrowser || 'chrome'
-  document.getElementById('s-cookiesfile').value    = settings.cookiesFile || ''
-  document.getElementById('cookiesBrowserRow').style.display = settings.useCookies ? 'block' : 'none'
-  document.getElementById('s-usecookies').onchange = function() {
-    document.getElementById('cookiesBrowserRow').style.display = this.checked ? 'block' : 'none'
-  }
-  document.getElementById('s-retrycount').value  = settings.retryCount || 3
-  document.getElementById('outputPath').value    = settings.downloadPath || ''
-}
-
-// ── THEME ──
-function applyTheme(t) {
-  document.documentElement.setAttribute('data-theme', t)
-  document.getElementById('themeBtn').textContent = t === 'dark' ? '☀ Светлая' : '☾ Тёмная'
-}
-
-function toggleTheme() {
-  const cur = document.documentElement.getAttribute('data-theme')
-  const next = cur === 'dark' ? 'light' : 'dark'
-  applyTheme(next)
-  settings.theme = next
-  window.api.saveSettings(settings)
-}
-
-// ── TABS ──
-function tab(name) {
-  document.querySelectorAll('.tab').forEach((t,i) => {
-    t.classList.toggle('active', ['download','history','player','settings'][i] === name)
-  })
-  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'))
-  document.getElementById('tab-'+name).classList.add('active')
-  if (name === 'history') renderHistory()
-}
-
-// ── URL ──
-async function pasteUrl() {
-  try {
-    const text = await navigator.clipboard.readText()
-    document.getElementById('urlInput').value = text
-    if (isUrl(text)) fetchInfo()
-  } catch { toast('Разрешите доступ к буферу обмена', 'err') }
-}
-
-function isUrl(s) { try { new URL(s); return true } catch { return false } }
-
-// ── FETCH INFO ──
-async function fetchInfo() {
-  const url = document.getElementById('urlInput').value.trim()
-  if (!url || !isUrl(url)) { toast('Введите корректную ссылку', 'err'); return }
-
-  // Check if playlist
-  const playlistBadge = document.getElementById('playlistBadge')
-  const info = document.getElementById('videoInfo')
-  const meta = document.getElementById('videoMeta')
-  const thumb = document.getElementById('videoThumb')
-
-  info.classList.add('visible')
-  meta.innerHTML = '<div class="vloading"><div class="spinner"></div><span>Загрузка...</span></div>'
-  thumb.innerHTML = '▶'
-  playlistBadge.classList.remove('visible')
-  document.getElementById('dupWarning').classList.remove('visible')
-
-  // Check playlist
-  if (url.includes('playlist') || url.includes('list=')) {
-    try {
-      const pl = await window.api.getPlaylist({ url })
-      playlistBadge.textContent = `📋 Плейлист: ${pl.count} видео — ${pl.items.slice(0,2).join(', ')}${pl.count > 2 ? '...' : ''}`
-      playlistBadge.classList.add('visible')
-    } catch {}
-  }
-
-  try {
-    const data = await window.api.getInfo({ url, useCookies: cookiesEnabled && settings.useCookies, cookiesBrowser: settings.cookiesBrowser, cookiesFile: cookiesEnabled ? settings.cookiesFile : '' })
-    currentVideoTitle = data.title
-
-    const ytMatch = url.match(/(?:v=|youtu\.be\/)([^&\n?#]+)/)
-    if (ytMatch) {
-      thumb.innerHTML = `<img src="https://img.youtube.com/vi/${ytMatch[1]}/mqdefault.jpg" onerror="this.parentElement.innerHTML='▶'">`
-    } else if (data.thumbnail) {
-      thumb.innerHTML = `<img src="${data.thumbnail}" onerror="this.parentElement.innerHTML='▶'">`
-    } else {
-      thumb.innerHTML = '▶'
-    }
-
-    const dur = data.duration ? fmtDur(data.duration) : ''
-    meta.innerHTML = `<div class="vtitle">${esc(data.title)}</div><div class="vsub">${esc(data.uploader||'')}${dur?' · '+dur:''}</div>`
-
-    // Check duplicate
-    const isAudio = document.getElementById('formatSelect').value === 'audio'
-    const isDup = await window.api.checkDuplicate({
-      title: data.title,
-      downloadPath: settings.downloadPath,
-      url,
-      isAudio,
-      autoSort: settings.autoSort
-    })
-    if (isDup) {
-      document.getElementById('dupWarning').classList.add('visible')
-    }
-  } catch(e) {
-    meta.innerHTML = `<div class="vsub" style="color:var(--red)">${esc(e.message)}</div>`
-  }
-}
-
-function fmtDur(s) {
-  const h = Math.floor(s/3600), m = Math.floor((s%3600)/60), sec = s%60
-  return h ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`
-}
-function pad(n) { return String(n).padStart(2,'0') }
-function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }
-
-// ── DOWNLOAD ──
-async function startDownload() {
-  if (downloading) return
-  const url = document.getElementById('urlInput').value.trim()
-  if (!url || !isUrl(url)) { toast('Введите корректную ссылку', 'err'); return }
-
-  downloading = true
-  const btn = document.getElementById('dlBtn')
-  btn.disabled = true
-  btn.textContent = '⏳  СКАЧИВАНИЕ...'
-
-  document.getElementById('progressWrap').classList.add('visible')
-  document.getElementById('successBanner').classList.remove('visible')
-  document.getElementById('shareRow').style.display = 'none'
-  setProgress(0, 'Подготовка...', 'Запуск yt-dlp')
-
-  try {
-    const result = await window.api.download({
-      url,
-      format:         document.getElementById('formatSelect').value,
-      downloadPath:   settings.downloadPath,
-      autoSort:       settings.autoSort,
-      threads:        settings.threads,
-      autoRetry:      settings.autoRetry,
-      retryCount:     settings.retryCount,
-      title:          currentVideoTitle,
-      useCookies:     cookiesEnabled && settings.useCookies,
-      cookiesBrowser: settings.cookiesBrowser,
-      cookiesFile:    cookiesEnabled ? settings.cookiesFile : ''
-    })
-
-    setProgress(100, 'Готово!', '')
-    lastFile = result.file
-    lastDownloadPath = result.downloadPath
-
-    const banner = document.getElementById('successBanner')
-    const displayName = result.displayName || ''
-    const resolvedTitle = currentVideoTitle || (displayName ? displayName.replace(/\.[^.]+$/, '') : '')
-    document.getElementById('successPath').textContent = displayName
-      ? `${displayName}` : (result.subfolder ? `Сохранено в: ${result.subfolder}` : result.downloadPath)
-    document.getElementById('openFolderBtn').onclick = () => window.api.openFolder(result.downloadPath)
-    document.getElementById('playFileBtn').onclick = () => playFile(result.file, resolvedTitle)
-    banner.classList.add('visible')
-    document.getElementById('shareRow').style.display = 'flex'
-
-    addHistory({ url, title: resolvedTitle, file: result.file, thumb: document.getElementById('videoThumb').querySelector('img')?.src || '', status: 'done', time: new Date().toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'}) })
-    toast('Видео скачано!', 'ok')
-  } catch(e) {
-    setProgress(0, 'Ошибка', e.message)
-    document.getElementById('progressStatus').style.color = 'var(--red)'
-    addHistory({ url, title: currentVideoTitle || url, file: '', thumb: '', status: 'error', time: new Date().toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'}) })
-    toast('Ошибка: ' + e.message, 'err')
-  } finally {
-    downloading = false
-    btn.disabled = false
-    btn.textContent = '▶  СКАЧАТЬ'
-  }
-}
-
-function onProgress({ percent, status }) {
-  if (percent >= 0) setProgress(percent, 'Скачивание...', status)
-  else document.getElementById('progressStatus').textContent = status
-}
-
-function setProgress(pct, label, status) {
-  document.getElementById('progressFill').style.width  = pct + '%'
-  document.getElementById('progressPct').textContent   = Math.round(pct) + '%'
-  document.getElementById('progressLabel').textContent = label
-  document.getElementById('progressStatus').textContent= status
-}
-
-// ── SHARE ──
-function shareTelegram() {
-  if (!lastFile) return
-  window.api.openFolder('https://t.me/share/url?url=' + encodeURIComponent(lastFile))
-  toast('Откройте Telegram и прикрепите файл', 'ok')
-}
-
-function shareDiscord() {
-  window.api.openFolder(lastDownloadPath)
-  toast('Папка открыта — перетащите файл в Discord', 'ok')
-}
-
-// ── PLAYER ──
-async function playFile(filePath, title) {
-  if (!filePath) return
-  tab('player')
-  const wrap = document.getElementById('playerWrap')
-  const empty = document.getElementById('playerEmpty')
-  const video = document.getElementById('player')
-  const titleEl = document.getElementById('playerTitle')
-
-  wrap.classList.add('visible')
-  empty.style.display = 'none'
-  titleEl.textContent = title || 'Видео'
-
-  try {
-    if (video._blobUrl) {
-      URL.revokeObjectURL(video._blobUrl)
-      video._blobUrl = null
-    }
-    video.src = 'localfile://media?path=' + encodeURIComponent(filePath)
-    video.load()
-    const playPromise = plyrInstance.play()
-    if (playPromise && typeof playPromise.catch === 'function') {
-      playPromise.catch(() => {})
-    }
-  } catch(e) {
-    toast('Не удалось открыть файл: ' + e.message, 'err')
-  }
-}
-
-// ── HISTORY ──
-function addHistory(item) {
-  history.unshift(item)
-  if (history.length > 100) history.pop()
-  window.api.saveHistory(history)
-}
-
-function clearHistory() {
-  history = []
-  window.api.saveHistory(history)
-  renderHistory()
-}
-
-function renderHistory() {
-  const grid = document.getElementById('historyGrid')
-  if (!history.length) {
-    grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1">Загрузок пока нет</div>'
-    return
-  }
-  grid.innerHTML = history.map((h,i) => `
-    <div class="h-card" onclick="historyClick(${i})">
-      <div class="h-thumb">
-        ${h.thumb ? `<img src="${h.thumb}" onerror="this.style.display='none'">` : '▶'}
-        <div class="h-dot-overlay ${h.status}"></div>
-      </div>
-      <div class="h-info">
-        <div class="h-title">${esc(h.title || h.url)}</div>
-        <div class="h-meta">${h.time}</div>
-      </div>
-    </div>
-  `).join('')
-}
-
-function historyClick(i) {
-  const h = history[i]
-  if (h.file && h.status === 'done') {
-    playFile(h.file, h.title)
-  } else if (h.url) {
-    document.getElementById('urlInput').value = h.url
-    tab('download')
-    fetchInfo()
-  }
-}
-
-// ── UPDATE yt-dlp ──
-async function updateYtdlp() {
-  const btn = document.getElementById('updateBtn')
-  const out = document.getElementById('updateOutput')
-  btn.disabled = true
-  btn.textContent = '↻ Обновление...'
-  out.classList.add('visible')
-  out.textContent = ''
-
-  window.api.onUpdateProgress(text => {
-    out.textContent += text
-    out.scrollTop = out.scrollHeight
-  })
-
-  try {
-    await window.api.updateYtdlp()
-    toast('yt-dlp обновлён!', 'ok')
-  } catch(e) {
-    toast('Уже последняя версия или ошибка', 'warn')
-  } finally {
-    btn.disabled = false
-    btn.textContent = '↑ Обновить yt-dlp до последней версии'
-  }
-}
-
-// ── SETTINGS ──
-async function saveSettings() {
-  settings = {
-    ...settings,
-    downloadPath: document.getElementById('s-dlpath').value.trim(),
-    autoPaste:    document.getElementById('s-autopaste').checked,
-    autoSort:     document.getElementById('s-autosort').checked,
-    autoRetry:    document.getElementById('s-autoretry').checked,
-    threads:      parseInt(document.getElementById('s-threads').value) || 4,
-    retryCount:   parseInt(document.getElementById('s-retrycount').value) || 3,
-    useCookies:     document.getElementById('s-usecookies').checked,
-    cookiesBrowser: document.getElementById('s-cookiesbrowser').value,
-    cookiesFile:    document.getElementById('s-cookiesfile').value.trim(),
-  }
-  await window.api.saveSettings(settings)
-  document.getElementById('outputPath').value = settings.downloadPath
-  toast('Настройки сохранены', 'ok')
-}
-
-// ── TOAST ──
-function toast(msg, type='ok') {
-  const t = document.getElementById('toast')
-  t.textContent = msg
-  t.className = 'toast '+type+' show'
-  setTimeout(() => t.classList.remove('show'), 2800)
-}
-
-init()
-</script>
+<script src="renderer.js"></script>
 </body>
 </html>
