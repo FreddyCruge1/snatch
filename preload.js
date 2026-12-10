@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('api', {
   openFile:         p   => ipcRenderer.invoke('open-file', p),
   openExternal:     u   => ipcRenderer.invoke('open-external', u),
   showInFolder:     p   => ipcRenderer.invoke('show-in-folder', p),
+  fileExists:       p   => ipcRenderer.invoke('file-exists', p),
   pickFolder:       p   => ipcRenderer.invoke('pick-folder', p),
   pickFile:         o   => ipcRenderer.invoke('pick-file', o),
   minimize:         ()  => ipcRenderer.send('minimize'),

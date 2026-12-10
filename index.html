@@ -394,7 +394,7 @@ input:checked+.toggle-slider::before{transform:translateX(16px);}
       </div>
 
       <div id="cookiesHint" style="display:none;font-size:9px;color:var(--accent3);margin-bottom:8px;padding:6px 10px;background:rgba(108,78,242,0.08);border-radius:6px;border:1px solid rgba(108,78,242,0.2);">
-        🍪 Cookies включены — для YouTube рекомендуется выключить
+        🍪 Cookies включены (нужны для VK, видео 18+ и при проверке на бота на YouTube)
       </div>
 
       <div class="url-row">
@@ -667,9 +667,10 @@ input:checked+.toggle-slider::before{transform:translateX(16px);}
       <div class="setting-row" style="margin-top:10px;">
         <div class="s-label">ИЛИ — ПУТЬ К ФАЙЛУ COOKIES.TXT</div>
         <div class="input-with-btn">
-          <input class="field-input" id="s-cookiesfile" type="text" placeholder="C:/Users/User/Downloads/cookies.txt" />
+          <input class="field-input" id="s-cookiesfile" type="text" placeholder="C:/Users/User/Downloads/cookies.txt" oninput="updateCookiesFileStatus()" />
           <button class="icon-btn" onclick="pickCookiesFile()">📄 Обзор…</button>
         </div>
+        <div class="s-hint" id="cookiesFileStatus" style="margin-top:4px;"></div>
         <div class="s-hint">Если указан файл — браузер можно держать открытым. Экспорт через «Get cookies.txt LOCALLY».</div>
       </div>
 

@@ -77,6 +77,7 @@ function applySettings() {
   document.getElementById('s-usecookies').onchange = function() {
     document.getElementById('cookiesBrowserRow').style.display = this.checked ? 'block' : 'none'
   }
+  updateCookiesFileStatus()
 }
 
 // ── THEME ──
@@ -162,6 +163,28 @@ async function pickCookiesFile() {
   })
   if (!chosen) return
   document.getElementById('s-cookiesfile').value = chosen
+  settings.cookiesFile = chosen
+  await window.api.saveSettings(settings)
+  await updateCookiesFileStatus()
+  toast('Файл cookies.txt выбран и сохранён', 'ok')
+}
+
+async function updateCookiesFileStatus() {
+  const el = document.getElementById('cookiesFileStatus')
+  if (!el) return
+  const val = document.getElementById('s-cookiesfile').value.trim().replace(/^["']|["']$/g, '')
+  if (!val) {
+    el.textContent = ''
+    return
+  }
+  const exists = await window.api.fileExists(val)
+  if (exists) {
+    el.style.color = 'var(--green)'
+    el.textContent = '✓ Файл cookies.txt найден и готов к работе'
+  } else {
+    el.style.color = 'var(--red)'
+    el.textContent = '✕ Файл по этому пути не найден — проверьте путь'
+  }
 }
 
 // ── URL HELPERS ──
@@ -331,7 +354,7 @@ async function fetchInfo() {
     })
     if (isDup) document.getElementById('dupWarning').classList.add('visible')
   } catch (e) {
-    meta.innerHTML = `<div class="vsub" style="color:var(--red)">${esc(e.message)}</div>`
+    meta.innerHTML = `<div class="vsub" style="color:var(--red);line-height:1.45;">${esc(cleanError(e))}</div>`
   }
 }
 
@@ -585,7 +608,7 @@ async function runQueueItem(item) {
   } catch (e) {
     item.status = 'error'
     item.phase = 'Ошибка'
-    item.error = e.message || 'Ошибка загрузки'
+    item.error = cleanError(e) || 'Ошибка загрузки'
     item.statusText = item.error
     addHistory({
       url: item.url,
@@ -1002,7 +1025,7 @@ async function saveSettings() {
     retryCount:     retries,
     useCookies:     document.getElementById('s-usecookies').checked,
     cookiesBrowser: document.getElementById('s-cookiesbrowser').value,
-    cookiesFile:    document.getElementById('s-cookiesfile').value.trim(),
+    cookiesFile:    document.getElementById('s-cookiesfile').value.trim().replace(/^["']|["']$/g, ''),
     proxy:          document.getElementById('s-proxy').value.trim()
   }
   await window.api.saveSettings(settings)
@@ -1011,6 +1034,10 @@ async function saveSettings() {
 }
 
 // ── UTILS ──
+function cleanError(e) {
+  const msg = typeof e === 'string' ? e : (e && e.message ? e.message : String(e || ''))
+  return msg.replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/i, '').trim()
+}
 function fmtDur(s) {
   const total = Math.round(Number(s) || 0)
   const h = Math.floor(total / 3600)

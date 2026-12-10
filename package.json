@@ -1,6 +1,6 @@
 {
   "name": "snatch",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Download videos from YouTube, Twitter, Instagram and 1000+ sites",
   "main": "main.js",
   "scripts": {

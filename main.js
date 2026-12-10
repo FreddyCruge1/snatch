@@ -151,16 +151,109 @@ function compareVersions(a, b) {
   return 0
 }
 
+function cleanFilePath(p) {
+  return String(p || '').trim().replace(/^["']|["']$/g, '')
+}
+
+let cachedJsRuntime = null
+function detectJsRuntime() {
+  if (cachedJsRuntime !== null) return cachedJsRuntime
+  const candidates = []
+  const pathDirs = (process.env.PATH || '').split(path.delimiter).filter(Boolean)
+  for (const dir of pathDirs) {
+    candidates.push({ name: 'deno', bin: path.join(dir, 'deno.exe') })
+    candidates.push({ name: 'node', bin: path.join(dir, 'node.exe') })
+  }
+  candidates.push({ name: 'deno', bin: path.join(os.homedir(), '.deno', 'bin', 'deno.exe') })
+  candidates.push({ name: 'node', bin: 'C:\\Program Files\\nodejs\\node.exe' })
+  candidates.push({ name: 'node', bin: 'C:\\Program Files (x86)\\nodejs\\node.exe' })
+
+  for (const c of candidates) {
+    try {
+      if (fs.existsSync(c.bin) && fs.statSync(c.bin).isFile()) {
+        cachedJsRuntime = `${c.name}:${c.bin}`
+        console.log('[Snatch] Detected JS runtime for yt-dlp:', cachedJsRuntime)
+        return cachedJsRuntime
+      }
+    } catch {}
+  }
+  cachedJsRuntime = ''
+  return ''
+}
+
+function isYoutubeUrl(url) {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, '').toLowerCase()
+    return host === 'youtube.com' || host === 'youtu.be' || host.endsWith('.youtube.com')
+  } catch {
+    return false
+  }
+}
+
+function isBotCheckError(stderr) {
+  return /Sign in to confirm you.?re not a bot/i.test(stderr || '')
+}
+
+function formatYtdlpError(stderr, code) {
+  const raw = String(stderr || '')
+  if (/Sign in to confirm your age/i.test(raw)) {
+    return 'Видео с возрастным ограничением (18+). Включите COOKIES в правом верхнем углу и укажите cookies.txt с YouTube в Настройках.'
+  }
+  if (isBotCheckError(raw)) {
+    return 'YouTube запросил проверку на бота (часто бывает через VPN). Включите COOKIES с файлом cookies.txt или нажмите «Повтор» / смените сервер VPN.'
+  }
+  if (/Could not copy .* cookie database|Failed to decrypt with DPAPI|Could not find .* cookies/i.test(raw)) {
+    return 'Не удалось прочитать cookies из браузера (Chrome/Edge блокирует базу на Windows). Используйте файл cookies.txt в Настройках — с ним браузер можно не закрывать.'
+  }
+  if (/Private video/i.test(raw)) {
+    return 'Это приватное видео — доступ закрыт автором.'
+  }
+  if (/Video unavailable|This video is not available/i.test(raw)) {
+    return 'Видео недоступно (удалено или ограничено по региону).'
+  }
+  if (/Unsupported URL/i.test(raw)) {
+    return 'Этот сайт или формат ссылки не поддерживается.'
+  }
+  if (/Unable to download webpage|ProxyError|timed out|ConnectionError|getaddrinfo failed/i.test(raw)) {
+    return 'Ошибка сети или прокси — проверьте интернет-соединение и настройки прокси.'
+  }
+
+  // Extract only ERROR: lines, filtering out noisy WARNING: lines
+  const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+  const errLines = lines.filter(l => /^ERROR:/i.test(l))
+  const picked = errLines.length ? errLines[errLines.length - 1] : (lines[lines.length - 1] || '')
+  const cleaned = picked
+    .replace(/^ERROR:\s*(\[[^\]]+\]\s*[^:]+:\s*)?/i, '')
+    .replace(/\s*See https?:\/\/\S+.*$/i, '')
+    .trim()
+
+  if (cleaned) return cleaned.slice(0, 220)
+  return code !== undefined ? `yt-dlp завершился с кодом ${code}` : 'Не удалось выполнить запрос'
+}
+
 function appendCommonArgs(args, { useCookies, cookiesBrowser, cookiesFile, proxy } = {}) {
-  const cookiesFilePath = cookiesFile ? cookiesFile.replace(/\\/g, '/') : ''
-  if (cookiesFilePath && fs.existsSync(cookiesFilePath)) {
-    args.push('--cookies', cookiesFilePath)
+  const jsRuntime = detectJsRuntime()
+  if (jsRuntime) {
+    args.push('--js-runtimes', jsRuntime)
+  }
+
+  const cleanCookies = cleanFilePath(cookiesFile)
+  let usedCookies = false
+  if (cleanCookies) {
+    if (!fs.existsSync(cleanCookies)) {
+      throw new Error(`Файл cookies.txt не найден: ${cleanCookies}. Проверьте путь в Настройках.`)
+    }
+    args.push('--cookies', cleanCookies)
+    usedCookies = true
   } else if (useCookies && cookiesBrowser) {
     args.push('--cookies-from-browser', cookiesBrowser)
+    usedCookies = true
   }
+
   if (proxy && String(proxy).trim()) {
     args.push('--proxy', String(proxy).trim())
   }
+  return { usedCookies }
 }
 
 function killProcessTree(proc) {
@@ -384,6 +477,14 @@ ipcMain.handle('show-in-folder', (_, filePath) => {
   }
   return false
 })
+ipcMain.handle('file-exists', (_, filePath) => {
+  const clean = cleanFilePath(filePath)
+  try {
+    return Boolean(clean && fs.existsSync(clean) && fs.statSync(clean).isFile())
+  } catch {
+    return false
+  }
+})
 
 ipcMain.handle('pick-folder', async (_, defaultPath) => {
   const res = await dialog.showOpenDialog(mainWin, {
@@ -474,36 +575,53 @@ ipcMain.handle('check-app-update', async () => {
 
 // ── Video Info ──
 ipcMain.handle('get-info', (_, { url, useCookies, cookiesBrowser, cookiesFile, proxy }) => new Promise((resolve, reject) => {
-  const infoArgs = ['--dump-json', '--no-playlist']
-  appendCommonArgs(infoArgs, { useCookies, cookiesBrowser, cookiesFile, proxy })
-  infoArgs.push(url)
+  const baseArgs = ['--dump-json', '--no-playlist']
+  let usedCookies = false
+  try {
+    usedCookies = appendCommonArgs(baseArgs, { useCookies, cookiesBrowser, cookiesFile, proxy }).usedCookies
+  } catch (e) {
+    reject(e)
+    return
+  }
 
-  const proc = spawn(YTDLP, infoArgs, {
-    windowsHide: true,
-    env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' }
-  })
-  let out = '', err = ''
-  proc.stdout.on('data', d => out += d.toString('utf8'))
-  proc.stderr.on('data', d => err += d.toString('utf8'))
-  proc.on('close', code => {
-    if (code === 0 && out) {
-      try {
-        const i = JSON.parse(out)
-        resolve({ title: i.title, duration: i.duration, thumbnail: i.thumbnail, uploader: i.uploader })
-      } catch {
-        reject(new Error('Ошибка парсинга'))
+  const runAttempt = (extraArgs, canRetryBot) => {
+    const infoArgs = [...baseArgs, ...extraArgs, url]
+    const proc = spawn(YTDLP, infoArgs, {
+      windowsHide: true,
+      env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' }
+    })
+    let out = '', err = ''
+    proc.stdout.on('data', d => out += d.toString('utf8'))
+    proc.stderr.on('data', d => err += d.toString('utf8'))
+    proc.on('close', code => {
+      if (code === 0 && out) {
+        try {
+          const i = JSON.parse(out)
+          resolve({ title: i.title, duration: i.duration, thumbnail: i.thumbnail, uploader: i.uploader })
+        } catch {
+          reject(new Error('Ошибка разбора ответа yt-dlp'))
+        }
+      } else if (canRetryBot && !usedCookies && isYoutubeUrl(url) && isBotCheckError(err)) {
+        runAttempt(['--extractor-args', 'youtube:player_client=tv,android_vr,ios,web'], false)
+      } else {
+        reject(new Error(formatYtdlpError(err, code)))
       }
-    } else {
-      reject(new Error(err.trim() || 'Видео не найдено'))
-    }
-  })
-  proc.on('error', e => reject(new Error('Не удалось запустить yt-dlp: ' + e.message)))
+    })
+    proc.on('error', e => reject(new Error('Не удалось запустить yt-dlp: ' + e.message)))
+  }
+
+  runAttempt([], true)
 }))
 
 // ── Playlist Info (returns full selectable item list + playlist title) ──
 ipcMain.handle('get-playlist', (_, { url, useCookies, cookiesBrowser, cookiesFile, proxy }) => new Promise((resolve, reject) => {
   const plArgs = ['--flat-playlist', '--dump-single-json']
-  appendCommonArgs(plArgs, { useCookies, cookiesBrowser, cookiesFile, proxy })
+  try {
+    appendCommonArgs(plArgs, { useCookies, cookiesBrowser, cookiesFile, proxy })
+  } catch (e) {
+    reject(e)
+    return
+  }
   plArgs.push(url)
 
   const proc = spawn(YTDLP, plArgs, {
@@ -543,7 +661,7 @@ ipcMain.handle('get-playlist', (_, { url, useCookies, cookiesBrowser, cookiesFil
         reject(new Error('Не удалось получить плейлист'))
       }
     } else {
-      reject(new Error(err.trim() || 'Плейлист не найден'))
+      reject(new Error(formatYtdlpError(err, code)))
     }
   })
   proc.on('error', e => reject(new Error(e.message)))
@@ -687,7 +805,14 @@ ipcMain.handle('download', (event, opts) => {
     ]
 
     if (noPlaylist) args.push('--no-playlist')
-    appendCommonArgs(args, { useCookies, cookiesBrowser, cookiesFile, proxy })
+    let usedCookies = false
+    try {
+      usedCookies = appendCommonArgs(args, { useCookies, cookiesBrowser, cookiesFile, proxy }).usedCookies
+    } catch (e) {
+      cleanupPrintFile()
+      reject(e)
+      return
+    }
 
     if (threads > 1) args.push('--concurrent-fragments', String(threads))
     if (autoRetry) args.push('--retries', String(retryCount))
@@ -733,91 +858,109 @@ ipcMain.handle('download', (event, opts) => {
       }
     }
 
-    args.push('--newline', '--progress', url)
-    console.log(`[Snatch][${downloadId}] yt-dlp args:`, args.join(' '))
-
-    const proc = spawn(YTDLP, args, {
-      windowsHide: true,
-      env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' }
-    })
-
-    const entry = { proc, cancelled: false, cleanup: cleanupPrintFile }
-    activeDownloads.set(downloadId, entry)
-    updateTrayTooltip()
-
-    let stderrTail = ''
-
     const sendProgress = payload => {
       if (!event.sender.isDestroyed()) {
         event.sender.send('download-progress', { downloadId, ...payload })
       }
     }
 
-    proc.stdout.on('data', data => {
-      const lines = data.toString('utf8').split(/\r?\n/).filter(Boolean)
-      for (const line of lines) {
-        const parsed = parseProgressLine(line)
-        if (parsed) sendProgress(parsed)
-      }
-    })
+    const runDownloadAttempt = (extraArgs, canRetryBot) => {
+      const finalArgs = [...args, ...extraArgs, '--newline', '--progress', url]
+      console.log(`[Snatch][${downloadId}] yt-dlp args:`, finalArgs.join(' '))
 
-    proc.stderr.on('data', d => {
-      const text = d.toString('utf8').trim()
-      if (text) {
-        stderrTail = text.split(/\r?\n/).pop() || text
-        sendProgress({ percent: -1, status: stderrTail })
-      }
-    })
+      const proc = spawn(YTDLP, finalArgs, {
+        windowsHide: true,
+        env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' }
+      })
 
-    proc.on('close', code => {
-      const wasCancelled = entry.cancelled
-      activeDownloads.delete(downloadId)
+      const entry = { proc, cancelled: false, cleanup: cleanupPrintFile }
+      activeDownloads.set(downloadId, entry)
       updateTrayTooltip()
 
-      if (wasCancelled) {
-        cleanupPrintFile()
-        resolve({ success: false, cancelled: true, downloadId })
-        return
-      }
+      let stderrAll = ''
 
-      let finalPath = ''
-      try {
-        if (code === 0 && fs.existsSync(printFile)) {
-          const lines = fs.readFileSync(printFile, 'utf8')
-            .split(/\r?\n/)
-            .map(l => l.trim())
-            .filter(Boolean)
-          for (let i = lines.length - 1; i >= 0; i--) {
-            if (fs.existsSync(lines[i])) {
-              finalPath = lines[i]
-              break
-            }
+      proc.stdout.on('data', data => {
+        const lines = data.toString('utf8').split(/\r?\n/).filter(Boolean)
+        for (const line of lines) {
+          const parsed = parseProgressLine(line)
+          if (parsed) sendProgress(parsed)
+        }
+      })
+
+      proc.stderr.on('data', d => {
+        const text = d.toString('utf8')
+        if (text) {
+          stderrAll = (stderrAll + text).slice(-6000)
+          const lastLine = text.trim().split(/\r?\n/).pop() || ''
+          if (lastLine && !/^WARNING:\s*\[youtube\]\s*No supported JavaScript runtime/i.test(lastLine)) {
+            sendProgress({ percent: -1, status: lastLine })
           }
         }
-      } catch {} finally {
+      })
+
+      proc.on('close', code => {
+        const wasCancelled = entry.cancelled
+        if (wasCancelled) {
+          activeDownloads.delete(downloadId)
+          updateTrayTooltip()
+          cleanupPrintFile()
+          resolve({ success: false, cancelled: true, downloadId })
+          return
+        }
+
+        if (code !== 0 && canRetryBot && !usedCookies && isYoutubeUrl(url) && isBotCheckError(stderrAll)) {
+          sendProgress({
+            percent: 0,
+            phase: 'Повтор (альтернативный клиент YouTube)...',
+            status: 'YouTube запросил проверку на бота — пробую альтернативный клиент...'
+          })
+          runDownloadAttempt(['--extractor-args', 'youtube:player_client=tv,android_vr,ios,web'], false)
+          return
+        }
+
+        activeDownloads.delete(downloadId)
+        updateTrayTooltip()
+
+        let finalPath = ''
+        try {
+          if (code === 0 && fs.existsSync(printFile)) {
+            const lines = fs.readFileSync(printFile, 'utf8')
+              .split(/\r?\n/)
+              .map(l => l.trim())
+              .filter(Boolean)
+            for (let i = lines.length - 1; i >= 0; i--) {
+              if (fs.existsSync(lines[i])) {
+                finalPath = lines[i]
+                break
+              }
+            }
+          }
+        } catch {} finally {
+          cleanupPrintFile()
+        }
+
+        if (code === 0) {
+          if (!finalPath) {
+            finalPath = findDownloadedFile(outFolder, existingFiles)
+          }
+          const displayName = finalPath ? path.basename(finalPath) : ''
+          if (Notification.isSupported()) {
+            new Notification({ title: 'Snatch', body: `✓ ${title || displayName || 'Файл'} скачано!` }).show()
+          }
+          resolve({ success: true, downloadId, file: finalPath, displayName, downloadPath: outFolder, subfolder })
+        } else {
+          reject(new Error(formatYtdlpError(stderrAll, code)))
+        }
+      })
+
+      proc.on('error', e => {
+        activeDownloads.delete(downloadId)
+        updateTrayTooltip()
         cleanupPrintFile()
-      }
+        reject(new Error('Не удалось запустить yt-dlp: ' + e.message))
+      })
+    }
 
-      if (code === 0) {
-        if (!finalPath) {
-          finalPath = findDownloadedFile(outFolder, existingFiles)
-        }
-        const displayName = finalPath ? path.basename(finalPath) : ''
-        if (Notification.isSupported()) {
-          new Notification({ title: 'Snatch', body: `✓ ${title || displayName || 'Файл'} скачано!` }).show()
-        }
-        resolve({ success: true, downloadId, file: finalPath, displayName, downloadPath: outFolder, subfolder })
-      } else {
-        const errHint = stderrTail ? ` (${stderrTail.slice(0, 140)})` : ''
-        reject(new Error(`yt-dlp завершился с кодом ${code}${errHint}`))
-      }
-    })
-
-    proc.on('error', e => {
-      activeDownloads.delete(downloadId)
-      updateTrayTooltip()
-      cleanupPrintFile()
-      reject(new Error('Не удалось запустить yt-dlp: ' + e.message))
-    })
+    runDownloadAttempt([], true)
   })
 })
